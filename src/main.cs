@@ -1,10 +1,14 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 
-// You can use print statements as follows for debugging, they'll be visible when running tests.
-Console.WriteLine("Logs from your program will appear here!");
-
-// TODO: Uncomment the code below to pass the first stage
 TcpListener server = new TcpListener(IPAddress.Any, 9092);
 server.Start();
-server.AcceptSocket(); // wait for client
+
+using Socket client = server.AcceptSocket();
+
+byte[] response = new byte[8];
+BinaryPrimitives.WriteInt32BigEndian(response.AsSpan(0, 4), 4);
+BinaryPrimitives.WriteInt32BigEndian(response.AsSpan(4, 4), 7);
+
+client.Send(response);
