@@ -92,7 +92,7 @@ byte[] BuildApiVersionsV4Response(int correlationId, short errorCode)
     List<byte> body = [];
     WriteInt16BigEndian(body, errorCode);
 
-    WriteUnsignedVarint(body, 2);
+    WriteUnsignedVarint(body, 3);  // compact array length is N+1 for 2 keys
     WriteInt16BigEndian(body, ApiVersionsApiKey);
     WriteInt16BigEndian(body, ApiVersionsMinSupportedVersion);
     WriteInt16BigEndian(body, ApiVersionsMaxSupportedVersion);
