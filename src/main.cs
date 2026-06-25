@@ -7,12 +7,6 @@ const short ApiVersionsApiKey = 18;
 const short ApiVersionsSupportedVersion = 4;
 const short ErrorUnsupportedVersion = 35;
 
-record RequestHeader(
-    short RequestApiKey,
-    short RequestApiVersion,
-    int CorrelationId,
-    string? ClientId);
-
 short ReadInt16BigEndian(byte[] buffer, int offset) =>
     BinaryPrimitives.ReadInt16BigEndian(buffer.AsSpan(start: offset, length: 2));
 
@@ -113,6 +107,12 @@ byte[] BuildApiVersionsV4Response(int correlationId, short errorCode)
 
     return response.ToArray();
 }
+
+record RequestHeader(
+    short RequestApiKey,
+    short RequestApiVersion,
+    int CorrelationId,
+    string? ClientId);
 
 TcpListener server = new TcpListener(IPAddress.Any, 9092);
 server.Start();
