@@ -108,25 +108,44 @@ byte[] BuildApiVersionsV4Response(int correlationId, short errorCode)
     return response.ToArray();
 }
 
+void HandleClient(Socket client)
+{
+    using (client)
+    {
+        try
+        {
+            while (true)
+            {
+                int messageSize = ReadInt32BigEndian(
+                    buffer: ReadExactly(socket: client, count: 4),
+                    offset: 0);
+                RequestHeader header = ParseRequestHeader(
+                    message: ReadExactly(socket: client, count: messageSize));
+
+                short errorCode = header.RequestApiKey == ApiVersionsApiKey
+                    && header.RequestApiVersion == ApiVersionsSupportedVersion
+                    ? (short)0
+                    : ErrorUnsupportedVersion;
+
+                byte[] response = BuildApiVersionsV4Response(header.CorrelationId, errorCode);
+                client.Send(response);
+            }
+        }
+        catch (IOException)
+        {
+        }
+    }
+}
+
 TcpListener server = new TcpListener(IPAddress.Any, 9092);
 server.Start();
 
-using Socket client = server.AcceptSocket();
-
 while (true)
 {
-int messageSize = ReadInt32BigEndian(
-    buffer: ReadExactly(socket: client, count: 4),
-    offset: 0);
-RequestHeader header = ParseRequestHeader(message: ReadExactly(socket: client, count: messageSize));
-
-short errorCode = header.RequestApiKey == ApiVersionsApiKey
-    && header.RequestApiVersion == ApiVersionsSupportedVersion
-    ? (short)0
-    : ErrorUnsupportedVersion;
-
-byte[] response = BuildApiVersionsV4Response(header.CorrelationId, errorCode);
-client.Send(response);
+    Socket client = server.AcceptSocket();
+    Thread thread = new Thread(() => HandleClient(client));
+    thread.IsBackground = true;
+    thread.Start();
 }
 
 record RequestHeader(
