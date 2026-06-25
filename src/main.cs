@@ -113,6 +113,8 @@ server.Start();
 
 using Socket client = server.AcceptSocket();
 
+while (true)
+{
 int messageSize = ReadInt32BigEndian(
     buffer: ReadExactly(socket: client, count: 4),
     offset: 0);
@@ -131,3 +133,4 @@ record RequestHeader(
     short RequestApiVersion,
     int CorrelationId,
     string? ClientId);
+}
