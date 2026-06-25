@@ -54,6 +54,12 @@ byte[] ReadExactly(Socket socket, int count)
     return buffer;
 }
 
+record RequestHeader(
+    short RequestApiKey,
+    short RequestApiVersion,
+    int CorrelationId,
+    string? ClientId);
+
 RequestHeader ParseRequestHeader(byte[] message)
 {
     int offset = 0;
@@ -107,12 +113,6 @@ byte[] BuildApiVersionsV4Response(int correlationId, short errorCode)
 
     return response.ToArray();
 }
-
-record RequestHeader(
-    short RequestApiKey,
-    short RequestApiVersion,
-    int CorrelationId,
-    string? ClientId);
 
 TcpListener server = new TcpListener(IPAddress.Any, 9092);
 server.Start();
