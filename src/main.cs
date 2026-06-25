@@ -3,14 +3,42 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
+const short ApiVersionsApiKey = 18;
+const short ApiVersionsSupportedVersion = 4;
+const short ErrorUnsupportedVersion = 35;
+
 short ReadInt16BigEndian(byte[] buffer, int offset) =>
     BinaryPrimitives.ReadInt16BigEndian(buffer.AsSpan(start: offset, length: 2));
 
 int ReadInt32BigEndian(byte[] buffer, int offset) =>
     BinaryPrimitives.ReadInt32BigEndian(buffer.AsSpan(start: offset, length: 4));
 
-void WriteInt32BigEndian(byte[] destination, int offset, int value) =>
-    BinaryPrimitives.WriteInt32BigEndian(destination.AsSpan(start: offset, length: 4), value);
+void WriteInt16BigEndian(List<byte> destination, short value)
+{
+    Span<byte> bytes = stackalloc byte[2];
+    BinaryPrimitives.WriteInt16BigEndian(bytes, value);
+    destination.AddRange(bytes);
+}
+
+void WriteInt32BigEndian(List<byte> destination, int value)
+{
+    Span<byte> bytes = stackalloc byte[4];
+    BinaryPrimitives.WriteInt32BigEndian(bytes, value);
+    destination.AddRange(bytes);
+}
+
+void WriteUnsignedVarint(List<byte> destination, uint value)
+{
+    while ((value & 0xFFFFFF80) != 0)
+    {
+        destination.Add((byte)((value & 0x7F) | 0x80));
+        value >>= 7;
+    }
+
+    destination.Add((byte)value);
+}
+
+void WriteTagBuffer(List<byte> destination) => WriteUnsignedVarint(destination, 0);
 
 byte[] ReadExactly(Socket socket, int count)
 {
@@ -55,6 +83,31 @@ RequestHeader ParseRequestHeader(byte[] message)
         ClientId: clientId);
 }
 
+byte[] BuildApiVersionsV4Response(int correlationId, short errorCode)
+{
+    List<byte> body = [];
+    WriteInt16BigEndian(body, errorCode);
+
+    WriteUnsignedVarint(body, 2);
+    WriteInt16BigEndian(body, ApiVersionsApiKey);
+    WriteInt16BigEndian(body, ApiVersionsSupportedVersion);
+    WriteInt16BigEndian(body, ApiVersionsSupportedVersion);
+    WriteTagBuffer(body);
+
+    WriteInt32BigEndian(body, 0);
+    WriteTagBuffer(body);
+
+    List<byte> payload = [];
+    WriteInt32BigEndian(payload, correlationId);
+    payload.AddRange(body);
+
+    List<byte> response = [];
+    WriteInt32BigEndian(response, payload.Count);
+    response.AddRange(payload);
+
+    return response.ToArray();
+}
+
 TcpListener server = new TcpListener(IPAddress.Any, 9092);
 server.Start();
 
@@ -65,10 +118,12 @@ int messageSize = ReadInt32BigEndian(
     offset: 0);
 RequestHeader header = ParseRequestHeader(message: ReadExactly(socket: client, count: messageSize));
 
-byte[] response = new byte[8];
-WriteInt32BigEndian(destination: response, offset: 0, value: 4); // message size
-WriteInt32BigEndian(destination: response, offset: 4, value: header.CorrelationId);
+short errorCode = header.RequestApiKey == ApiVersionsApiKey
+    && header.RequestApiVersion == ApiVersionsSupportedVersion
+    ? (short)0
+    : ErrorUnsupportedVersion;
 
+byte[] response = BuildApiVersionsV4Response(header.CorrelationId, errorCode);
 client.Send(response);
 
 record RequestHeader(
