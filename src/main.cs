@@ -54,12 +54,6 @@ byte[] ReadExactly(Socket socket, int count)
     return buffer;
 }
 
-record RequestHeader(
-    short RequestApiKey,
-    short RequestApiVersion,
-    int CorrelationId,
-    string? ClientId);
-
 RequestHeader ParseRequestHeader(byte[] message)
 {
     int offset = 0;
@@ -134,3 +128,9 @@ short errorCode = header.RequestApiKey == ApiVersionsApiKey
 byte[] response = BuildApiVersionsV4Response(header.CorrelationId, errorCode);
 client.Send(response);
 }
+
+record RequestHeader(
+    short RequestApiKey,
+    short RequestApiVersion,
+    int CorrelationId,
+    string? ClientId);
