@@ -403,7 +403,7 @@ record TopicMetadata(
 {
     public static TopicMetadata Unknown(string topicName) =>
         new(
-            ErrorCode: ErrorUnknownTopicOrPartition,
+            ErrorCode: DescribeTopicPartitionsApi.ErrorUnknownTopicOrPartition,
             TopicName: topicName,
             TopicId: Guid.Empty,
             IsInternal: false,
