@@ -7,6 +7,12 @@ const short ApiVersionsApiKey = 18;
 const short ApiVersionsSupportedVersion = 4;
 const short ErrorUnsupportedVersion = 35;
 
+record RequestHeader(
+    short RequestApiKey,
+    short RequestApiVersion,
+    int CorrelationId,
+    string? ClientId);
+
 short ReadInt16BigEndian(byte[] buffer, int offset) =>
     BinaryPrimitives.ReadInt16BigEndian(buffer.AsSpan(start: offset, length: 2));
 
@@ -127,10 +133,4 @@ short errorCode = header.RequestApiKey == ApiVersionsApiKey
 
 byte[] response = BuildApiVersionsV4Response(header.CorrelationId, errorCode);
 client.Send(response);
-
-record RequestHeader(
-    short RequestApiKey,
-    short RequestApiVersion,
-    int CorrelationId,
-    string? ClientId);
 }
