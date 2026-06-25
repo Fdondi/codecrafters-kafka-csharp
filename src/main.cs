@@ -132,7 +132,8 @@ void HandleClient(Socket client)
                     message: ReadExactly(socket: client, count: messageSize));
 
                 short errorCode = header.RequestApiKey == ApiVersionsApiKey
-                    && header.RequestApiVersion == ApiVersionsSupportedVersion
+                    && header.RequestApiVersion >= ApiVersionsMinSupportedVersion
+                    && header.RequestApiVersion <= ApiVersionsMaxSupportedVersion
                     ? (short)0
                     : ErrorUnsupportedVersion;
 
