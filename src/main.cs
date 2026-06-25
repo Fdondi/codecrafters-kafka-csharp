@@ -3,9 +3,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-const short ErrorUnsupportedVersion = 35;
-const short ErrorUnknownTopicOrPartition = 3;
-
 byte[] ReadExactly(Socket socket, int count)
 {
     byte[] buffer = new byte[count];
@@ -136,6 +133,7 @@ sealed class ApiVersionsApi : KafkaApiHandler<ApiVersionsRequest>
     public const short ApiKeyValue = 18;
     public const short MinVersionValue = 0;
     public const short MaxVersionValue = 4;
+    public const short ErrorUnsupportedVersion = 35;
 
     public override short ApiKey => ApiKeyValue;
 
@@ -157,7 +155,10 @@ sealed class ApiVersionsApi : KafkaApiHandler<ApiVersionsRequest>
         List<byte> body = [];
         new ApiVersionsResponseBody(
             ErrorCode: errorCode,
-            ApiKeys: [ApiVersionsApi.VersionEntry, DescribeTopicPartitionsApi.VersionEntry]).Encode(body);
+            ApiKeys: [
+                ApiVersionsApi.VersionEntry,
+                DescribeTopicPartitionsApi.VersionEntry,
+            ]).Encode(body);
 
         return KafkaBinary.WrapResponse(correlationId, body);
     }
@@ -174,6 +175,7 @@ sealed class DescribeTopicPartitionsApi : KafkaApiHandler<DescribeTopicPartition
     public const short ApiKeyValue = 75;
     public const short MinVersionValue = 0;
     public const short MaxVersionValue = 0;
+    public const short ErrorUnknownTopicOrPartition = 3;
 
     public override short ApiKey => ApiKeyValue;
 
