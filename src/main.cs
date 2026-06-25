@@ -4,7 +4,11 @@ using System.Net.Sockets;
 using System.Text;
 
 const short ApiVersionsApiKey = 18;
-const short ApiVersionsSupportedVersion = 4;
+const short ApiVersionsMinSupportedVersion = 0;
+const short ApiVersionsMaxSupportedVersion = 4;
+const short DescribeTopicPartitionsApiKey = 75;
+const short DescribeTopicPartitionsMinSupportedVersion = 0;
+const short DescribeTopicPartitionsMaxSupportedVersion = 0;
 const short ErrorUnsupportedVersion = 35;
 
 short ReadInt16BigEndian(byte[] buffer, int offset) =>
@@ -90,11 +94,16 @@ byte[] BuildApiVersionsV4Response(int correlationId, short errorCode)
 
     WriteUnsignedVarint(body, 2);
     WriteInt16BigEndian(body, ApiVersionsApiKey);
-    WriteInt16BigEndian(body, ApiVersionsSupportedVersion);
-    WriteInt16BigEndian(body, ApiVersionsSupportedVersion);
+    WriteInt16BigEndian(body, ApiVersionsMinSupportedVersion);
+    WriteInt16BigEndian(body, ApiVersionsMaxSupportedVersion);
     WriteTagBuffer(body);
 
-    WriteInt32BigEndian(body, 0);
+    WriteInt16BigEndian(body, DescribeTopicPartitionsApiKey);
+    WriteInt16BigEndian(body, DescribeTopicPartitionsMinSupportedVersion);
+    WriteInt16BigEndian(body, DescribeTopicPartitionsMaxSupportedVersion);
+    WriteTagBuffer(body);
+
+    WriteInt32BigEndian(body, 0);  // Throttle time ms
     WriteTagBuffer(body);
 
     List<byte> payload = [];
