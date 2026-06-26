@@ -140,6 +140,13 @@ static class KafkaBinary
         destination.AddRange(bytes);
     }
 
+    public static void WriteInt64BigEndian(List<byte> destination, long value)
+    {
+        Span<byte> bytes = stackalloc byte[8];
+        BinaryPrimitives.WriteInt64BigEndian(bytes, value);
+        destination.AddRange(bytes);
+    }
+
     public static void WriteUnsignedVarint(List<byte> destination, uint value)
     {
         while ((value & 0xFFFFFF80) != 0)
@@ -158,6 +165,15 @@ static class KafkaBinary
         WriteUnsignedVarint(destination, (uint)(value.Length + 1));
         destination.AddRange(Encoding.UTF8.GetBytes(value));
     }
+
+    public static void WriteCompactBytes(List<byte> destination, ReadOnlySpan<byte> value)
+    {
+        WriteUnsignedVarint(destination, (uint)(value.Length + 1));
+        destination.AddRange(value);
+    }
+
+    public static void WriteEmptyCompactBytes(List<byte> destination) =>
+        WriteUnsignedVarint(destination, 1);
 
     public static void WriteUuid(List<byte> destination, Guid value) =>
         destination.AddRange(value.ToByteArray());
