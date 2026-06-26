@@ -1,17 +1,29 @@
 class ProduceApi : KafkaApiHandler<ProduceRequest>
 {
     public static readonly ApiVersionEntry ApiVersion = new(ApiKey: 0, MinVersion: 10, MaxVersion: 11);
+    public const short ErrorUnknownTopicOrPartition = 3;
 
     public ProduceApi() : base(ApiVersion) {}
 
-    protected override ProduceRequest Parse(RequestHeader header, byte[] message, int bodyOffset) =>
-        throw new NotImplementedException();    
+    protected override ProduceRequest Parse(RequestHeader header, byte[] message, int bodyOffset)
+    {
+        int offset = bodyOffset;
+        return ProduceApiWire.ParseRequest(message, ref offset, header.RequestApiVersion);
+    }
 
     protected override byte[] BuildResponse(RequestHeader header, ProduceRequest request) =>
-        throw new NotImplementedException();
+        ProduceApiWire.WriteResponse(
+            header.CorrelationId,
+            header.RequestApiVersion,
+            request,
+            ErrorUnknownTopicOrPartition);
 
     protected override byte[] BuildUnsupportedVersionResponse(RequestHeader header) =>
-        throw new NotImplementedException();
+        ProduceApiWire.WriteResponse(
+            header.CorrelationId,
+            header.RequestApiVersion,
+            new ProduceRequest([]),
+            ErrorUnknownTopicOrPartition);
 }
 
-record ProduceRequest;
+record ProduceRequest(IReadOnlyList<ProduceTopicRequest> Topics);

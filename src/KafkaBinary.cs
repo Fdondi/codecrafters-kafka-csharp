@@ -113,6 +113,20 @@ static class KafkaBinary
 
     public static void SkipTagBuffer(byte[] buffer, ref int offset) => ReadUnsignedVarint(buffer, ref offset);
 
+    public static void SkipCompactNullableString(byte[] buffer, ref int offset)
+    {
+        int length = ReadUnsignedVarint(buffer, ref offset);
+        if (length > 0)
+            offset += length - 1;
+    }
+
+    public static void SkipCompactBytes(byte[] buffer, ref int offset)
+    {
+        int length = ReadUnsignedVarint(buffer, ref offset);
+        if (length > 0)
+            offset += length - 1;
+    }
+
     public static void SkipNullableCursor(byte[] buffer, ref int offset)
     {
         if (buffer[offset] == 0xFF)
