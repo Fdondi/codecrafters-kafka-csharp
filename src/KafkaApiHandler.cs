@@ -1,17 +1,15 @@
 interface IKafkaApiHandler
 {
-    short ApiKey { get; }
+    ApiVersionEntry Version { get; }
 
     byte[] Handle(RequestHeader header, byte[] message, int bodyOffset);
 }
 
 abstract class KafkaApiHandler<TRequest> : IKafkaApiHandler
 {
-    public abstract short ApiKey { get; }
+    protected KafkaApiHandler(ApiVersionEntry version) => Version = version;
 
-    protected abstract short MinVersion { get; }
-
-    protected abstract short MaxVersion { get; }
+    public ApiVersionEntry Version { get; }
 
     public byte[] Handle(RequestHeader header, byte[] message, int bodyOffset)
     {
@@ -22,7 +20,7 @@ abstract class KafkaApiHandler<TRequest> : IKafkaApiHandler
     }
 
     protected bool IsVersionSupported(short version) =>
-        version >= MinVersion && version <= MaxVersion;
+        version >= Version.MinVersion && version <= Version.MaxVersion;
 
     protected abstract TRequest Parse(byte[] message, int bodyOffset);
 
@@ -35,9 +33,14 @@ static class KafkaApiRegistry
 {
     static readonly Dictionary<short, IKafkaApiHandler> Handlers = new()
     {
-        [ApiVersionsApi.ApiKeyValue] = new ApiVersionsApi(),
-        [DescribeTopicPartitionsApi.ApiKeyValue] = new DescribeTopicPartitionsApi(),
+        [ApiVersionsApi.ApiVersion.ApiKey] = new ApiVersionsApi(),
+        [DescribeTopicPartitionsApi.ApiVersion.ApiKey] = new DescribeTopicPartitionsApi(),
+        [FetchApi.ApiVersion.ApiKey] = new FetchApi(),
     };
+
+    public static IReadOnlyList<ApiVersionEntry> ApiKeys => Handlers.Values
+        .Select(handler => handler.Version)
+        .ToList();
 
     public static byte[] Handle(RequestHeader header, byte[] message, int bodyOffset) =>
         Handlers.TryGetValue(header.RequestApiKey, out IKafkaApiHandler? handler)

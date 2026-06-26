@@ -1,15 +1,9 @@
 sealed class DescribeTopicPartitionsApi : KafkaApiHandler<DescribeTopicPartitionsRequest>
 {
-    public const short ApiKeyValue = 75;
-    public const short MinVersionValue = 0;
-    public const short MaxVersionValue = 0;
+    public static readonly ApiVersionEntry ApiVersion = new(ApiKey: 75, MinVersion: 0, MaxVersion: 0);
     public const short ErrorUnknownTopicOrPartition = 3;
 
-    public override short ApiKey => ApiKeyValue;
-
-    protected override short MinVersion => MinVersionValue;
-
-    protected override short MaxVersion => MaxVersionValue;
+    public DescribeTopicPartitionsApi() : base(ApiVersion) {}
 
     protected override DescribeTopicPartitionsRequest Parse(byte[] message, int bodyOffset)
     {
@@ -58,9 +52,6 @@ sealed class DescribeTopicPartitionsApi : KafkaApiHandler<DescribeTopicPartition
 
         return TopicMetadata.Unknown(topicName);
     }
-
-    public static ApiVersionEntry VersionEntry { get; } =
-        new(ApiKey: ApiKeyValue, MinVersion: MinVersionValue, MaxVersion: MaxVersionValue);
 }
 
 record DescribeTopicPartitionsRequest(IReadOnlyList<string> TopicNames);

@@ -1,15 +1,9 @@
 sealed class ApiVersionsApi : KafkaApiHandler<ApiVersionsRequest>
 {
-    public const short ApiKeyValue = 18;
-    public const short MinVersionValue = 0;
-    public const short MaxVersionValue = 4;
+    public static readonly ApiVersionEntry ApiVersion = new(ApiKey: 18, MinVersion: 0, MaxVersion: 4);
     public const short ErrorUnsupportedVersion = 35;
 
-    public override short ApiKey => ApiKeyValue;
-
-    protected override short MinVersion => MinVersionValue;
-
-    protected override short MaxVersion => MaxVersionValue;
+    public ApiVersionsApi() : base(ApiVersion) {}
 
     protected override ApiVersionsRequest Parse(byte[] message, int bodyOffset) =>
         ApiVersionsRequest.Instance;
@@ -23,10 +17,7 @@ sealed class ApiVersionsApi : KafkaApiHandler<ApiVersionsRequest>
     public static byte[] BuildResponse(int correlationId, short responseVersion, short errorCode)
     {
         List<byte> body = [];
-        IReadOnlyList<ApiVersionEntry> apiKeys = [
-                ApiVersionsApi.VersionEntry,
-                DescribeTopicPartitionsApi.VersionEntry,
-            ];
+        IReadOnlyList<ApiVersionEntry> apiKeys = KafkaApiRegistry.ApiKeys;
 
         KafkaBinary.WriteInt16BigEndian(body, errorCode);
 
@@ -52,11 +43,8 @@ sealed class ApiVersionsApi : KafkaApiHandler<ApiVersionsRequest>
         return KafkaBinary.WrapResponse(correlationId, body, responseHeaderVersion: 0);
     }
 
-    public static ApiVersionEntry VersionEntry { get; } =
-        new(ApiKey: ApiKeyValue, MinVersion: MinVersionValue, MaxVersion: MaxVersionValue);
-
     public static byte[] BuildUnsupportedVersionResponse(int correlationId) =>
-        BuildResponse(correlationId, responseVersion: MaxVersionValue, ErrorUnsupportedVersion);
+        BuildResponse(correlationId, responseVersion: ApiVersion.MaxVersion, ErrorUnsupportedVersion);
 }
 
 record ApiVersionsRequest
