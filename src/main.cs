@@ -153,13 +153,31 @@ sealed class ApiVersionsApi : KafkaApiHandler<ApiVersionsRequest>
     public static byte[] BuildResponse(int correlationId, short responseVersion, short errorCode)
     {
         List<byte> body = [];
-        new ApiVersionsResponseBody(
-            ErrorCode: errorCode,
-            ApiKeys: [
+        IReadOnlyList<ApiVersionEntry> apiKeys = [
                 ApiVersionsApi.VersionEntry,
                 DescribeTopicPartitionsApi.VersionEntry,
-            ],
-            ResponseVersion: responseVersion).Encode(body);
+            ];
+            
+        KafkaBinary.WriteInt16BigEndian(body, errorCode);
+
+        if (responseVersion >= 3)
+        {
+            KafkaBinary.WriteUnsignedVarint(body, (uint)(apiKeys.Count + 1));
+            foreach (ApiVersionEntry entry in apiKeys)
+                entry.Encode(body, responseVersion);
+        }
+        else
+        {
+            KafkaBinary.WriteInt32BigEndian(body, apiKeys.Count);
+            foreach (ApiVersionEntry entry in apiKeys)
+                entry.Encode(body, responseVersion);
+        }
+
+        if (responseVersion >= 1)
+            KafkaBinary.WriteInt32BigEndian(body, 0);
+
+        if (responseVersion >= 3)
+            KafkaBinary.WriteTagBuffer(body);
 
         return KafkaBinary.WrapResponse(correlationId, body, responseHeaderVersion: 0);
     }
@@ -212,8 +230,11 @@ sealed class DescribeTopicPartitionsApi : KafkaApiHandler<DescribeTopicPartition
     public static byte[] BuildResponse(int correlationId, IReadOnlyList<string> topicNames)
     {
         List<byte> body = [];
-        new DescribeTopicPartitionsResponseBody(
-            Topics: topicNames.Select(TopicMetadata.Unknown).ToArray()).Encode(body);
+        IReadOnlyList<TopicMetadata> topics = topicNames.Select(TopicMetadata.Unknown).ToArray();
+        KafkaBinary.WriteInt32BigEndian(body, 0);
+        KafkaBinary.WriteCompactArray(body, topics);
+        KafkaBinary.WriteNullNextCursor(body);
+        KafkaBinary.WriteTagBuffer(body);
 
         return KafkaBinary.WrapResponse(correlationId, body, responseHeaderVersion: 1);
     }
@@ -375,46 +396,6 @@ record ApiVersionEntry(short ApiKey, short MinVersion, short MaxVersion)
     }
 }
 
-record ApiVersionsResponseBody(
-    short ErrorCode,
-    IReadOnlyList<ApiVersionEntry> ApiKeys,
-    short ResponseVersion) : IKafkaEncodable
-{
-    public void Encode(List<byte> destination)
-    {
-        KafkaBinary.WriteInt16BigEndian(destination, ErrorCode);
-
-        if (ResponseVersion >= 3)
-        {
-            KafkaBinary.WriteUnsignedVarint(destination, (uint)(ApiKeys.Count + 1));
-            foreach (ApiVersionEntry entry in ApiKeys)
-                entry.Encode(destination, ResponseVersion);
-        }
-        else
-        {
-            KafkaBinary.WriteInt32BigEndian(destination, ApiKeys.Count);
-            foreach (ApiVersionEntry entry in ApiKeys)
-                entry.Encode(destination, ResponseVersion);
-        }
-
-        if (ResponseVersion >= 1)
-            KafkaBinary.WriteInt32BigEndian(destination, 0);
-
-        if (ResponseVersion >= 3)
-            KafkaBinary.WriteTagBuffer(destination);
-    }
-}
-
-record DescribeTopicPartitionsResponseBody(IReadOnlyList<TopicMetadata> Topics) : IKafkaEncodable
-{
-    public void Encode(List<byte> destination)
-    {
-        KafkaBinary.WriteInt32BigEndian(destination, 0);
-        KafkaBinary.WriteCompactArray(destination, Topics);
-        KafkaBinary.WriteNullNextCursor(destination);
-        KafkaBinary.WriteTagBuffer(destination);
-    }
-}
 
 record TopicMetadata(
     short ErrorCode,
