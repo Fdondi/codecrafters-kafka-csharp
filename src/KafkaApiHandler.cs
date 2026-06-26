@@ -36,6 +36,7 @@ static class KafkaApiRegistry
         [ApiVersionsApi.ApiVersion.ApiKey] = new ApiVersionsApi(),
         [DescribeTopicPartitionsApi.ApiVersion.ApiKey] = new DescribeTopicPartitionsApi(),
         [FetchApi.ApiVersion.ApiKey] = new FetchApi(),
+        [ProduceApi.ApiVersion.ApiKey] = new ProduceApi(),
     };
 
     public static IReadOnlyList<ApiVersionEntry> ApiKeys => Handlers.Values
