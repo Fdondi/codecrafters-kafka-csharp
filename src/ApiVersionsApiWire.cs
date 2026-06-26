@@ -49,15 +49,14 @@ static class ApiVersionsApiWire
         return KafkaBinary.WrapResponse(correlationId, body, responseHeaderVersion: 0);
     }
 
-    static WireWriteSchema<ApiVersionsResponseWriteContext> ApiVersionsResponseSchema(short version) => version switch
+    static WireWriteSchema<ApiVersionsResponseWriteContext> ApiVersionsResponseSchema(short version)
     {
-        0 => ApiVersionsResponseV0,
-        1 => ApiVersionsResponseV1,
-        2 => ApiVersionsResponseV2,
-        3 => ApiVersionsResponseV3,
-        4 => ApiVersionsResponseV4,
-        _ => throw new ArgumentOutOfRangeException(nameof(version), version, "Unsupported ApiVersions response version."),
-    };
+        if (version >= 3)
+            return ApiVersionsResponseV3;
+        if (version >= 1)
+            return ApiVersionsResponseV1;
+        return ApiVersionsResponseV0;
+    }
 
     static void WriteApiKeysLegacy(List<byte> destination, WireContext ctx, ApiVersionsResponseWriteContext context)
     {
