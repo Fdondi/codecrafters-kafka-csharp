@@ -8,11 +8,53 @@ interface IKafkaEncodable
 
 static class KafkaBinary
 {
+    public static byte ReadByte(byte[] buffer, ref int offset) => buffer[offset++];
+
     public static short ReadInt16BigEndian(byte[] buffer, int offset) =>
         BinaryPrimitives.ReadInt16BigEndian(buffer.AsSpan(start: offset, length: 2));
 
+    public static short ReadInt16BigEndian(byte[] buffer, ref int offset)
+    {
+        short value = ReadInt16BigEndian(buffer, offset);
+        offset += 2;
+        return value;
+    }
+
     public static int ReadInt32BigEndian(byte[] buffer, int offset) =>
         BinaryPrimitives.ReadInt32BigEndian(buffer.AsSpan(start: offset, length: 4));
+
+    public static int ReadInt32BigEndian(byte[] buffer, ref int offset)
+    {
+        int value = ReadInt32BigEndian(buffer, offset);
+        offset += 4;
+        return value;
+    }
+
+    public static long ReadInt64BigEndian(byte[] buffer, int offset) =>
+        BinaryPrimitives.ReadInt64BigEndian(buffer.AsSpan(start: offset, length: 8));
+
+    public static long ReadInt64BigEndian(byte[] buffer, ref int offset)
+    {
+        long value = ReadInt64BigEndian(buffer, offset);
+        offset += 8;
+        return value;
+    }
+
+    public static void Skip(byte[] buffer, ref int offset, int count) => offset += count;
+
+    public static int ReadSignedVarint(byte[] buffer, ref int offset)
+    {
+        (uint raw, int size) = ReadUnsignedVarint(buffer, offset);
+        offset += size;
+        return (int)((raw >> 1) ^ (~(raw & 1) + 1));
+    }
+
+    public static int ReadUnsignedVarint(byte[] buffer, ref int offset)
+    {
+        (uint value, int size) = ReadUnsignedVarint(buffer, offset);
+        offset += size;
+        return (int)value;
+    }
 
     public static (uint Value, int Size) ReadUnsignedVarint(byte[] buffer, int offset)
     {
@@ -31,29 +73,45 @@ static class KafkaBinary
         }
     }
 
-    public static int ReadCompactArrayLength(byte[] buffer, ref int offset)
+    public static Guid ReadUuid(byte[] buffer, ref int offset)
     {
-        (uint lengthPlusOne, int size) = ReadUnsignedVarint(buffer, offset);
-        offset += size;
-        return (int)lengthPlusOne - 1;
+        Guid value = new(buffer.AsSpan(offset, 16));
+        offset += 16;
+        return value;
     }
+
+    public static int ReadCompactArrayLength(byte[] buffer, ref int offset) =>
+        ReadUnsignedVarint(buffer, ref offset) - 1;
 
     public static string ReadCompactString(byte[] buffer, ref int offset)
     {
-        (uint lengthPlusOne, int varintSize) = ReadUnsignedVarint(buffer, offset);
-        offset += varintSize;
-
-        int length = (int)lengthPlusOne - 1;
+        int length = ReadUnsignedVarint(buffer, ref offset) - 1;
         string value = Encoding.UTF8.GetString(buffer, offset, length);
         offset += length;
         return value;
     }
 
-    public static void SkipTagBuffer(byte[] buffer, ref int offset)
+    public static IReadOnlyList<int> ReadCompactInt32Array(byte[] buffer, ref int offset)
     {
-        (_, int size) = ReadUnsignedVarint(buffer, offset);
-        offset += size;
+        int count = ReadCompactArrayLength(buffer, ref offset);
+        int[] items = new int[count];
+        for (int i = 0; i < count; i++)
+            items[i] = ReadInt32BigEndian(buffer, ref offset);
+
+        return items;
     }
+
+    public static IReadOnlyList<Guid> ReadCompactUuidArray(byte[] buffer, ref int offset)
+    {
+        int count = ReadCompactArrayLength(buffer, ref offset);
+        Guid[] items = new Guid[count];
+        for (int i = 0; i < count; i++)
+            items[i] = ReadUuid(buffer, ref offset);
+
+        return items;
+    }
+
+    public static void SkipTagBuffer(byte[] buffer, ref int offset) => ReadUnsignedVarint(buffer, ref offset);
 
     public static void SkipNullableCursor(byte[] buffer, ref int offset)
     {
@@ -64,7 +122,7 @@ static class KafkaBinary
         }
 
         ReadCompactString(buffer, ref offset);
-        offset += 4;
+        ReadInt32BigEndian(buffer, ref offset);
         SkipTagBuffer(buffer, ref offset);
     }
 
@@ -111,6 +169,16 @@ static class KafkaBinary
         foreach (T item in items)
             item.Encode(destination);
     }
+
+    public static void WriteCompactInt32Array(List<byte> destination, IReadOnlyList<int> items)
+    {
+        WriteUnsignedVarint(destination, (uint)(items.Count + 1));
+        foreach (int item in items)
+            WriteInt32BigEndian(destination, item);
+    }
+
+    public static void WriteNullCompactInt32Array(List<byte> destination) =>
+        WriteUnsignedVarint(destination, 0);
 
     public static void WriteNullNextCursor(List<byte> destination) => destination.Add(0xFF);
 

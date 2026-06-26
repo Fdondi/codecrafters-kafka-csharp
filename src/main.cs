@@ -19,20 +19,13 @@ byte[] ReadExactly(Socket socket, int count)
 {
     int offset = 0;
 
-    short requestApiKey = KafkaBinary.ReadInt16BigEndian(message, offset);
-    offset += 2;
-
-    short requestApiVersion = KafkaBinary.ReadInt16BigEndian(message, offset);
-    offset += 2;
-
-    int correlationId = KafkaBinary.ReadInt32BigEndian(message, offset);
-    offset += 4;
-
-    short clientIdLength = KafkaBinary.ReadInt16BigEndian(message, offset);
-    offset += 2;
+    short requestApiKey = KafkaBinary.ReadInt16BigEndian(message, ref offset);
+    short requestApiVersion = KafkaBinary.ReadInt16BigEndian(message, ref offset);
+    int correlationId = KafkaBinary.ReadInt32BigEndian(message, ref offset);
+    short clientIdLength = KafkaBinary.ReadInt16BigEndian(message, ref offset);
 
     if (clientIdLength != -1)
-        offset += clientIdLength;
+        KafkaBinary.Skip(message, ref offset, clientIdLength);
 
     KafkaBinary.SkipTagBuffer(message, ref offset);
 

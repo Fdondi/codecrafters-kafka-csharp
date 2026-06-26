@@ -23,7 +23,7 @@ sealed class DescribeTopicPartitionsApi : KafkaApiHandler<DescribeTopicPartition
             KafkaBinary.SkipTagBuffer(message, ref offset);
         }
 
-        offset += 4;
+        _ = KafkaBinary.ReadInt32BigEndian(message, ref offset);
         KafkaBinary.SkipNullableCursor(message, ref offset);
         KafkaBinary.SkipTagBuffer(message, ref offset);
 
@@ -39,13 +39,24 @@ sealed class DescribeTopicPartitionsApi : KafkaApiHandler<DescribeTopicPartition
     public static byte[] BuildResponse(int correlationId, IReadOnlyList<string> topicNames)
     {
         List<byte> body = [];
-        IReadOnlyList<TopicMetadata> topics = topicNames.Select(TopicMetadata.Unknown).ToArray();
+        IReadOnlyList<TopicMetadata> topics = topicNames
+            .Select(ResolveTopic)
+            .OrderBy(topic => topic.TopicName, StringComparer.Ordinal)
+            .ToArray();
         KafkaBinary.WriteInt32BigEndian(body, 0);
         KafkaBinary.WriteCompactArray(body, topics);
         KafkaBinary.WriteNullNextCursor(body);
         KafkaBinary.WriteTagBuffer(body);
 
         return KafkaBinary.WrapResponse(correlationId, body, responseHeaderVersion: 1);
+    }
+
+    static TopicMetadata ResolveTopic(string topicName)
+    {
+        if (KafkaClusterMetadata.Instance.TryGetTopic(topicName, out StoredTopic? topic) && topic is not null)
+            return TopicMetadata.FromStored(topic);
+
+        return TopicMetadata.Unknown(topicName);
     }
 
     public static ApiVersionEntry VersionEntry { get; } =
@@ -69,6 +80,17 @@ record TopicMetadata(
             IsInternal: false,
             Partitions: []);
 
+    public static TopicMetadata FromStored(StoredTopic topic) =>
+        new(
+            ErrorCode: 0,
+            TopicName: topic.Name,
+            TopicId: topic.TopicId,
+            IsInternal: false,
+            Partitions: topic.Partitions
+                .OrderBy(partition => partition.PartitionIndex)
+                .Select(PartitionMetadata.FromStored)
+                .ToArray());
+
     public void Encode(List<byte> destination)
     {
         KafkaBinary.WriteInt16BigEndian(destination, ErrorCode);
@@ -81,10 +103,34 @@ record TopicMetadata(
     }
 }
 
-record PartitionMetadata : IKafkaEncodable
+record PartitionMetadata(
+    short ErrorCode,
+    int PartitionIndex,
+    int LeaderId,
+    int LeaderEpoch,
+    IReadOnlyList<int> ReplicaNodes,
+    IReadOnlyList<int> IsrNodes) : IKafkaEncodable
 {
+    public static PartitionMetadata FromStored(StoredPartition partition) =>
+        new(
+            ErrorCode: 0,
+            PartitionIndex: partition.PartitionIndex,
+            LeaderId: partition.LeaderId,
+            LeaderEpoch: partition.LeaderEpoch,
+            ReplicaNodes: partition.ReplicaNodes,
+            IsrNodes: partition.IsrNodes);
+
     public void Encode(List<byte> destination)
     {
-        throw new NotSupportedException("Partition metadata is not implemented yet.");
+        KafkaBinary.WriteInt16BigEndian(destination, ErrorCode);
+        KafkaBinary.WriteInt32BigEndian(destination, PartitionIndex);
+        KafkaBinary.WriteInt32BigEndian(destination, LeaderId);
+        KafkaBinary.WriteInt32BigEndian(destination, LeaderEpoch);
+        KafkaBinary.WriteCompactInt32Array(destination, ReplicaNodes);
+        KafkaBinary.WriteCompactInt32Array(destination, IsrNodes);
+        KafkaBinary.WriteNullCompactInt32Array(destination);
+        KafkaBinary.WriteNullCompactInt32Array(destination);
+        KafkaBinary.WriteCompactInt32Array(destination, []);
+        KafkaBinary.WriteTagBuffer(destination);
     }
 }
