@@ -1,6 +1,6 @@
 sealed class KafkaClusterMetadata
 {
-    public static KafkaClusterMetadata Instance { get; } = Load();
+    public static KafkaClusterMetadata Instance { get; } = new();
 
     private const string MetadataFile =
         "/tmp/kraft-combined-logs/__cluster_metadata-0/00000000000000000000.log";
@@ -11,23 +11,72 @@ sealed class KafkaClusterMetadata
     private const int PartitionRecordType = 3;
     private const int RecordBatchHeaderSize = 61;
 
+    private readonly object _reloadLock = new();
     private readonly Dictionary<string, StoredTopic> _topicsByName = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, StoredTopic> _topicsById = [];
     private readonly List<StoredRecordBatch> _recordBatches = [];
 
-    public IReadOnlyList<StoredRecordBatch> RecordBatches => _recordBatches;
+    private long? _loadedFileLength;
+    private DateTime? _loadedLastWriteUtc;
 
-    public bool TryGetTopic(string name, out StoredTopic? topic) =>
-        _topicsByName.TryGetValue(name, out topic);
+    private KafkaClusterMetadata() => ReloadFromDisk();
 
-    private static KafkaClusterMetadata Load()
+    public IReadOnlyList<StoredRecordBatch> RecordBatches
     {
-        KafkaClusterMetadata metadata = new();
-        if (!File.Exists(MetadataFile))
-            return metadata;
+        get
+        {
+            EnsureFresh();
+            return _recordBatches;
+        }
+    }
 
-        metadata.Parse(File.ReadAllBytes(MetadataFile));
-        return metadata;
+    public bool TryGetTopic(string name, out StoredTopic? topic)
+    {
+        EnsureFresh();
+        return _topicsByName.TryGetValue(name, out topic);
+    }
+
+    private void EnsureFresh()
+    {
+        if (!IsStale())
+            return;
+
+        lock (_reloadLock)
+        {
+            if (!IsStale())
+                return;
+
+            ReloadFromDisk();
+        }
+    }
+
+    private bool IsStale()
+    {
+        if (!File.Exists(MetadataFile))
+            return _loadedFileLength != 0;
+
+        FileInfo fileInfo = new(MetadataFile);
+        return _loadedFileLength != fileInfo.Length
+            || _loadedLastWriteUtc != fileInfo.LastWriteTimeUtc;
+    }
+
+    private void ReloadFromDisk()
+    {
+        _topicsByName.Clear();
+        _topicsById.Clear();
+        _recordBatches.Clear();
+
+        if (!File.Exists(MetadataFile))
+        {
+            _loadedFileLength = 0;
+            _loadedLastWriteUtc = null;
+            return;
+        }
+
+        FileInfo fileInfo = new(MetadataFile);
+        Parse(File.ReadAllBytes(MetadataFile));
+        _loadedFileLength = fileInfo.Length;
+        _loadedLastWriteUtc = fileInfo.LastWriteTimeUtc;
     }
 
     private void Parse(byte[] data)
