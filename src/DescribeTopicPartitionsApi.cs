@@ -5,7 +5,7 @@ sealed class DescribeTopicPartitionsApi : KafkaApiHandler<DescribeTopicPartition
 
     public DescribeTopicPartitionsApi() : base(ApiVersion) {}
 
-    protected override DescribeTopicPartitionsRequest Parse(byte[] message, int bodyOffset)
+    protected override DescribeTopicPartitionsRequest Parse(RequestHeader header, byte[] message, int bodyOffset)
     {
         int offset = bodyOffset;
         int topicCount = KafkaBinary.ReadCompactArrayLength(message, ref offset);

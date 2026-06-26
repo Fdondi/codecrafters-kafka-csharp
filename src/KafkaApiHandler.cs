@@ -16,13 +16,13 @@ abstract class KafkaApiHandler<TRequest> : IKafkaApiHandler
         if (!IsVersionSupported(header.RequestApiVersion))
             return BuildUnsupportedVersionResponse(header);
 
-        return BuildResponse(header, Parse(message, bodyOffset));
+        return BuildResponse(header, Parse(header, message, bodyOffset));
     }
 
     protected bool IsVersionSupported(short version) =>
         version >= Version.MinVersion && version <= Version.MaxVersion;
 
-    protected abstract TRequest Parse(byte[] message, int bodyOffset);
+    protected abstract TRequest Parse(RequestHeader header, byte[] message, int bodyOffset);
 
     protected abstract byte[] BuildResponse(RequestHeader header, TRequest request);
 

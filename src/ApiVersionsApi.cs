@@ -5,7 +5,7 @@ sealed class ApiVersionsApi : KafkaApiHandler<ApiVersionsRequest>
 
     public ApiVersionsApi() : base(ApiVersion) {}
 
-    protected override ApiVersionsRequest Parse(byte[] message, int bodyOffset) =>
+    protected override ApiVersionsRequest Parse(RequestHeader header, byte[] message, int bodyOffset) =>
         ApiVersionsRequest.Instance;
 
     protected override byte[] BuildResponse(RequestHeader header, ApiVersionsRequest request) =>

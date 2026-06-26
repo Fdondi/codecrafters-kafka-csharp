@@ -1,73 +1,56 @@
 class FetchApi : KafkaApiHandler<FetchRequest>
 {
     public static readonly ApiVersionEntry ApiVersion = new(ApiKey: 1, MinVersion: 0, MaxVersion: 16);
+    public const short ErrorUnknownTopicId = 100;
+    public const string LogDirectory = "/tmp/kraft-combined-logs";
 
     public FetchApi() : base(ApiVersion) {}
 
-    protected override FetchRequest Parse(byte[] message, int bodyOffset) =>
-        new FetchRequest();
+    protected override FetchRequest Parse(RequestHeader header, byte[] message, int bodyOffset)
+    {
+        int offset = bodyOffset;
+        return FetchApiWire.ParseRequest(message, ref offset, header.RequestApiVersion);
+    }
 
     protected override byte[] BuildResponse(RequestHeader header, FetchRequest request) =>
-        BuildResponse(header.CorrelationId, errorCode: 0, sessionId: request.SessionId, responses: []);
+        FetchApiWire.WriteResponse(
+            header.CorrelationId,
+            header.RequestApiVersion,
+            new FetchResponseWriteContext(
+                ErrorCode: 0,
+                SessionId: request.SessionId,
+                Topics: request.Topics));
 
     protected override byte[] BuildUnsupportedVersionResponse(RequestHeader header) =>
-        BuildResponse(header.CorrelationId, errorCode: ApiVersionsApi.ErrorUnsupportedVersion, sessionId: 0, responses: []);
-
-    public static byte[] BuildResponse(int correlationId, short errorCode, int sessionId, IReadOnlyList<FetchableTopicResponse> responses)
-    {
-        List<byte> body = [];
-        KafkaBinary.WriteInt32BigEndian(body, 0);
-        KafkaBinary.WriteInt16BigEndian(body, errorCode);
-        KafkaBinary.WriteInt32BigEndian(body, sessionId);
-        KafkaBinary.WriteCompactArray(body, responses);
-        KafkaBinary.WriteTagBuffer(body);
-
-        return KafkaBinary.WrapResponse(correlationId, body, responseHeaderVersion: 1);
-    }
+        FetchApiWire.WriteResponse(
+            header.CorrelationId,
+            header.RequestApiVersion,
+            new FetchResponseWriteContext(
+                ErrorCode: ApiVersionsApi.ErrorUnsupportedVersion,
+                SessionId: 0,
+                Topics: []));
 }
 
-record FetchRequest(int SessionId = 0);
+record FetchRequest(
+    short ApiVersion,
+    int MaxWaitMs,
+    int MinBytes,
+    int MaxBytes,
+    byte IsolationLevel,
+    int SessionId,
+    int SessionEpoch,
+    IReadOnlyList<FetchableTopicRequest> Topics,
+    IReadOnlyList<FetchForgottenTopicData> ForgottenTopics,
+    string RackId);
 
-record FetchableTopicResponse(Guid TopicId, IReadOnlyList<FetchPartitionData> Partitions) : IKafkaEncodable
-{
-    public void Encode(List<byte> destination)
-    {
-        KafkaBinary.WriteUuid(destination, TopicId);
-        KafkaBinary.WriteCompactArray(destination, Partitions);
-        KafkaBinary.WriteTagBuffer(destination);
-    }
-}
+record FetchableTopicRequest(Guid TopicId, string TopicName, IReadOnlyList<FetchPartitionRequest> Partitions);
 
-record FetchPartitionData(
+record FetchPartitionRequest(
     int PartitionIndex,
-    short ErrorCode,
-    long HighWatermark,
-    long LastStableOffset,
+    int CurrentLeaderEpoch,
+    long FetchOffset,
+    int LastFetchedEpoch,
     long LogStartOffset,
-    IReadOnlyList<FetchAbortedTransaction> AbortedTransactions,
-    int PreferredReadReplica,
-    byte[] Records) : IKafkaEncodable
-{
-    public void Encode(List<byte> destination)
-    {
-        KafkaBinary.WriteInt32BigEndian(destination, PartitionIndex);
-        KafkaBinary.WriteInt16BigEndian(destination, ErrorCode);
-        KafkaBinary.WriteInt64BigEndian(destination, HighWatermark);
-        KafkaBinary.WriteInt64BigEndian(destination, LastStableOffset);
-        KafkaBinary.WriteInt64BigEndian(destination, LogStartOffset);
-        KafkaBinary.WriteCompactArray(destination, AbortedTransactions);
-        KafkaBinary.WriteInt32BigEndian(destination, PreferredReadReplica);
-        KafkaBinary.WriteCompactBytes(destination, Records);
-        KafkaBinary.WriteTagBuffer(destination);
-    }
-}
+    int PartitionMaxBytes);
 
-record FetchAbortedTransaction(long ProducerId, long FirstOffset) : IKafkaEncodable
-{
-    public void Encode(List<byte> destination)
-    {
-        KafkaBinary.WriteInt64BigEndian(destination, ProducerId);
-        KafkaBinary.WriteInt64BigEndian(destination, FirstOffset);
-        KafkaBinary.WriteTagBuffer(destination);
-    }
-}
+record FetchForgottenTopicData(Guid TopicId, string TopicName, IReadOnlyList<int> Partitions);

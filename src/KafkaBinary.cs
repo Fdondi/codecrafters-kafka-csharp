@@ -160,11 +160,33 @@ static class KafkaBinary
 
     public static void WriteTagBuffer(List<byte> destination) => WriteUnsignedVarint(destination, 0);
 
+    public static void WriteString(List<byte> destination, string value)
+    {
+        WriteInt16BigEndian(destination, (short)value.Length);
+        destination.AddRange(Encoding.UTF8.GetBytes(value));
+    }
+
     public static void WriteCompactString(List<byte> destination, string value)
     {
         WriteUnsignedVarint(destination, (uint)(value.Length + 1));
         destination.AddRange(Encoding.UTF8.GetBytes(value));
     }
+
+    public static void WriteRecords(List<byte> destination, ReadOnlySpan<byte> value)
+    {
+        WriteInt32BigEndian(destination, value.Length);
+        destination.AddRange(value);
+    }
+
+    public static void WriteInt32Array(List<byte> destination, IReadOnlyList<int> items)
+    {
+        WriteInt32BigEndian(destination, items.Count);
+        foreach (int item in items)
+            WriteInt32BigEndian(destination, item);
+    }
+
+    public static void WriteNullLegacyArray(List<byte> destination) =>
+        WriteInt32BigEndian(destination, -1);
 
     public static void WriteCompactBytes(List<byte> destination, ReadOnlySpan<byte> value)
     {

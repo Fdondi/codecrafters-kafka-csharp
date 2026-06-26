@@ -36,6 +36,12 @@ sealed class KafkaClusterMetadata
         return _topicsByName.TryGetValue(name, out topic);
     }
 
+    public bool TryGetTopicById(Guid topicId, out StoredTopic? topic)
+    {
+        EnsureFresh();
+        return _topicsById.TryGetValue(topicId, out topic);
+    }
+
     private void EnsureFresh()
     {
         if (!IsStale())
