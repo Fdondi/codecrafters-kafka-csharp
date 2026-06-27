@@ -2,7 +2,6 @@ class FetchApi : KafkaApiHandler<FetchRequest>
 {
     public static readonly ApiVersionEntry ApiVersion = new(ApiKey: 1, MinVersion: 0, MaxVersion: 16);
     public const short ErrorUnknownTopicId = 100;
-    public const string LogDirectory = "/tmp/kraft-combined-logs";
 
     public FetchApi() : base(ApiVersion) {}
 

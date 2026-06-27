@@ -5,9 +5,8 @@ class ProduceApi : KafkaApiHandler<ProduceRequest>
 
     public ProduceApi() : base(ApiVersion) {}
 
-    protected override ProduceRequest Parse(RequestHeader header, byte[] message, int bodyOffset)
+    protected override ProduceRequest Parse(RequestHeader header, byte[] message, int offset)
     {
-        int offset = bodyOffset;
         return ProduceApiWire.ParseRequest(message, ref offset, header.RequestApiVersion);
     }
 
@@ -15,15 +14,13 @@ class ProduceApi : KafkaApiHandler<ProduceRequest>
         ProduceApiWire.WriteResponse(
             header.CorrelationId,
             header.RequestApiVersion,
-            request,
-            ErrorUnknownTopicOrPartition);
+            request);
 
     protected override byte[] BuildUnsupportedVersionResponse(RequestHeader header) =>
         ProduceApiWire.WriteResponse(
             header.CorrelationId,
             header.RequestApiVersion,
-            new ProduceRequest([]),
-            ErrorUnknownTopicOrPartition);
+            new ProduceRequest([]));
 }
 
 record ProduceRequest(IReadOnlyList<ProduceTopicRequest> Topics);

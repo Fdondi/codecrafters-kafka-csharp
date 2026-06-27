@@ -579,9 +579,7 @@ static class FetchApiWire
         WireArray.WriteLength(destination, ctx, partitions.Count);
         foreach (FetchPartitionRequest partition in partitions)
         {
-            string logPath =
-                $"{FetchApi.LogDirectory}/{topic.Name}-{partition.PartitionIndex}/00000000000000000000.log";
-            byte[] records = File.Exists(logPath) ? File.ReadAllBytes(logPath) : [];
+            byte[] records = PartitionLogStore.Instance.ReadLog(topic.Name, partition.PartitionIndex);
             WritePartitionData(
                 destination,
                 ctx,

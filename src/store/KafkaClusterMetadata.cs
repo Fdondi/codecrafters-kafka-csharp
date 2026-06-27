@@ -2,9 +2,6 @@ sealed class KafkaClusterMetadata
 {
     public static KafkaClusterMetadata Instance { get; } = new();
 
-    private const string MetadataFile =
-        "/tmp/kraft-combined-logs/__cluster_metadata-0/00000000000000000000.log";
-
     private const byte RecordBatchMagic = 2;
     private const byte MetadataFrameVersion = 1;
     private const int TopicRecordType = 2;
@@ -58,10 +55,10 @@ sealed class KafkaClusterMetadata
 
     private bool IsStale()
     {
-        if (!File.Exists(MetadataFile))
+        if (!File.Exists(KafkaStorePaths.ClusterMetadataLog))
             return _loadedFileLength != 0;
 
-        FileInfo fileInfo = new(MetadataFile);
+        FileInfo fileInfo = new(KafkaStorePaths.ClusterMetadataLog);
         return _loadedFileLength != fileInfo.Length
             || _loadedLastWriteUtc != fileInfo.LastWriteTimeUtc;
     }
@@ -72,15 +69,15 @@ sealed class KafkaClusterMetadata
         _topicsById.Clear();
         _recordBatches.Clear();
 
-        if (!File.Exists(MetadataFile))
+        if (!File.Exists(KafkaStorePaths.ClusterMetadataLog))
         {
             _loadedFileLength = 0;
             _loadedLastWriteUtc = null;
             return;
         }
 
-        FileInfo fileInfo = new(MetadataFile);
-        Parse(File.ReadAllBytes(MetadataFile));
+        FileInfo fileInfo = new(KafkaStorePaths.ClusterMetadataLog);
+        Parse(File.ReadAllBytes(KafkaStorePaths.ClusterMetadataLog));
         _loadedFileLength = fileInfo.Length;
         _loadedLastWriteUtc = fileInfo.LastWriteTimeUtc;
     }
@@ -306,6 +303,9 @@ sealed class StoredTopic(string name, Guid topicId, List<StoredPartition> partit
     public string Name { get; } = name;
     public Guid TopicId { get; } = topicId;
     public List<StoredPartition> Partitions { get; } = partitions;
+
+    public bool HasPartition(int partitionIndex) =>
+        Partitions.Any(partition => partition.PartitionIndex == partitionIndex);
 }
 
 record StoredPartition(

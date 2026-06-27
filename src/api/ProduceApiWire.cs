@@ -44,13 +44,13 @@ static class ProduceApiWire
         return builder.ToRequest();
     }
 
-    public static byte[] WriteResponse(int correlationId, short apiVersion, ProduceRequest request, short errorCode)
+    public static byte[] WriteResponse(int correlationId, short apiVersion, ProduceRequest request)
     {
         List<byte> body = [];
         ProduceResponseSchema(apiVersion).Write(
             body,
             new WireContext(apiVersion),
-            new ProduceResponseWriteContext(request, errorCode));
+            new ProduceResponseWriteContext(request));
         return KafkaBinary.WrapResponse(correlationId, body, responseHeaderVersion: 1);
     }
 
@@ -107,16 +107,30 @@ sealed class ProduceRequestBuilder
     public ProduceRequest ToRequest() => new(Topics);
 }
 
-record ProduceResponseWriteContext(ProduceRequest Request, short ErrorCode)
+record ProduceResponseWriteContext(ProduceRequest Request)
 {
     public IReadOnlyList<ProduceTopicResponse> Topics =>
-        Request.Topics
-            .Select(topic => new ProduceTopicResponse(
-                topic.TopicName,
-                topic.Partitions
-                    .Select(partition => new ProducePartitionResponse(partition.PartitionIndex, ErrorCode))
-                    .ToArray()))
+        Request.Topics.Select(ResolveTopic).ToArray();
+
+    static ProduceTopicResponse ResolveTopic(ProduceTopicRequest topicRequest)
+    {
+        bool topicExists = KafkaClusterMetadata.Instance.TryGetTopic(topicRequest.TopicName, out StoredTopic? topic)
+            && topic is not null;
+
+        ProducePartitionResponse[] partitions = topicRequest.Partitions
+            .Select(partitionRequest => ResolvePartition(topic, topicExists, partitionRequest.PartitionIndex))
             .ToArray();
+
+        return new ProduceTopicResponse(topicRequest.TopicName, partitions);
+    }
+
+    static ProducePartitionResponse ResolvePartition(StoredTopic? topic, bool topicExists, int partitionIndex)
+    {
+        if (!topicExists || topic is null || !topic.HasPartition(partitionIndex))
+            return ProducePartitionResponse.Error(partitionIndex, ProduceApi.ErrorUnknownTopicOrPartition);
+
+        return ProducePartitionResponse.Success(partitionIndex);
+    }
 }
 
 record ProduceTopicRequest(string TopicName, IReadOnlyList<ProducePartitionRequest> Partitions);
@@ -133,15 +147,26 @@ record ProduceTopicResponse(string TopicName, IReadOnlyList<ProducePartitionResp
     }
 }
 
-record ProducePartitionResponse(int PartitionIndex, short ErrorCode) : IKafkaEncodable
+record ProducePartitionResponse(
+    int PartitionIndex,
+    short ErrorCode,
+    long BaseOffset,
+    long LogAppendTimeMs,
+    long LogStartOffset) : IKafkaEncodable
 {
+    public static ProducePartitionResponse Success(int partitionIndex) =>
+        new(partitionIndex, ErrorCode: 0, BaseOffset: 0, LogAppendTimeMs: -1, LogStartOffset: 0);
+
+    public static ProducePartitionResponse Error(int partitionIndex, short errorCode) =>
+        new(partitionIndex, errorCode, BaseOffset: -1, LogAppendTimeMs: -1, LogStartOffset: -1);
+
     public void Encode(List<byte> destination)
     {
         KafkaBinary.WriteInt32BigEndian(destination, PartitionIndex);
         KafkaBinary.WriteInt16BigEndian(destination, ErrorCode);
-        KafkaBinary.WriteInt64BigEndian(destination, -1);
-        KafkaBinary.WriteInt64BigEndian(destination, -1);
-        KafkaBinary.WriteInt64BigEndian(destination, -1);
+        KafkaBinary.WriteInt64BigEndian(destination, BaseOffset);
+        KafkaBinary.WriteInt64BigEndian(destination, LogAppendTimeMs);
+        KafkaBinary.WriteInt64BigEndian(destination, LogStartOffset);
         KafkaBinary.WriteUnsignedVarint(destination, 1);
         KafkaBinary.WriteUnsignedVarint(destination, 0);
         KafkaBinary.WriteTagBuffer(destination);
