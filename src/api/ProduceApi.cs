@@ -1,6 +1,7 @@
 class ProduceApi : KafkaApiHandler<ProduceRequest>
 {
     public static readonly ApiVersionEntry ApiVersion = new(ApiKey: 0, MinVersion: 10, MaxVersion: 11);
+    public const short ErrorCorruptMessage = 2;
     public const short ErrorUnknownTopicOrPartition = 3;
 
     public ProduceApi() : base(ApiVersion) {}

@@ -37,12 +37,8 @@ sealed class PartitionLogStore
 
     static void ValidateRecordBatch(byte[] recordBatch)
     {
-        if (recordBatch.Length < BatchHeaderPrefixSize)
-            throw new ArgumentException("Record batch is too short to contain a base offset and batch length.", nameof(recordBatch));
-
-        int batchLength = KafkaBinary.ReadInt32BigEndian(recordBatch, BaseOffsetSize);
-        if (batchLength <= 0 || BatchHeaderPrefixSize + batchLength > recordBatch.Length)
-            throw new ArgumentException("Record batch length does not match its payload.", nameof(recordBatch));
+        if (!KafkaRecordBatch.TryValidate(recordBatch))
+            throw new ArgumentException("Record batch failed validation.", nameof(recordBatch));
     }
 
     static long ComputeNextOffset(string logPath)

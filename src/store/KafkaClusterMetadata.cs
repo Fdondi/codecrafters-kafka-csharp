@@ -117,6 +117,10 @@ sealed class KafkaClusterMetadata
             return false;
 
         batchEnd = offset + batchLength;
+        int batchStart = offset - 8 - 4;
+
+        if (!KafkaRecordBatch.TryValidate(data, batchStart, batchEnd - batchStart))
+            return false;
 
         int partitionLeaderEpoch = KafkaBinary.ReadInt32BigEndian(data, ref offset);
         byte magic = KafkaBinary.ReadByte(data, ref offset);

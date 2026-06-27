@@ -133,6 +133,9 @@ record ProduceResponseWriteContext(ProduceRequest Request)
         if (!topicExists || topic is null || !topic.HasPartition(partitionRequest.PartitionIndex))
             return ProducePartitionResponse.Error(partitionRequest.PartitionIndex, ProduceApi.ErrorUnknownTopicOrPartition);
 
+        if (partitionRequest.Records.Length > 0 && !KafkaRecordBatch.TryValidate(partitionRequest.Records))
+            return ProducePartitionResponse.Error(partitionRequest.PartitionIndex, ProduceApi.ErrorCorruptMessage);
+
         long baseOffset = PartitionLogStore.Instance.AppendRecordBatch(
             topicName,
             partitionRequest.PartitionIndex,
