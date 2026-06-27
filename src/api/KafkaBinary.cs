@@ -120,12 +120,20 @@ static class KafkaBinary
             offset += length - 1;
     }
 
-    public static void SkipCompactBytes(byte[] buffer, ref int offset)
+    public static byte[] ReadCompactBytes(byte[] buffer, ref int offset)
     {
         int length = ReadUnsignedVarint(buffer, ref offset);
-        if (length > 0)
-            offset += length - 1;
+        if (length <= 0)
+            return [];
+
+        int dataLength = length - 1;
+        byte[] value = buffer.AsSpan(offset, dataLength).ToArray();
+        offset += dataLength;
+        return value;
     }
+
+    public static void SkipCompactBytes(byte[] buffer, ref int offset) =>
+        _ = ReadCompactBytes(buffer, ref offset);
 
     public static void SkipNullableCursor(byte[] buffer, ref int offset)
     {

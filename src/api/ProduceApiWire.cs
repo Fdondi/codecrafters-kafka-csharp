@@ -86,9 +86,9 @@ static class ProduceApiWire
             for (int partitionIndex = 0; partitionIndex < partitionCount; partitionIndex++)
             {
                 int index = KafkaBinary.ReadInt32BigEndian(buffer, ref offset);
-                KafkaBinary.SkipCompactBytes(buffer, ref offset);
+                byte[] records = KafkaBinary.ReadCompactBytes(buffer, ref offset);
                 KafkaBinary.SkipTagBuffer(buffer, ref offset);
-                partitions.Add(new ProducePartitionRequest(index));
+                partitions.Add(new ProducePartitionRequest(index, records));
             }
 
             KafkaBinary.SkipTagBuffer(buffer, ref offset);
@@ -118,24 +118,33 @@ record ProduceResponseWriteContext(ProduceRequest Request)
             && topic is not null;
 
         ProducePartitionResponse[] partitions = topicRequest.Partitions
-            .Select(partitionRequest => ResolvePartition(topic, topicExists, partitionRequest.PartitionIndex))
+            .Select(partitionRequest => ResolvePartition(topicRequest.TopicName, topic, topicExists, partitionRequest))
             .ToArray();
 
         return new ProduceTopicResponse(topicRequest.TopicName, partitions);
     }
 
-    static ProducePartitionResponse ResolvePartition(StoredTopic? topic, bool topicExists, int partitionIndex)
+    static ProducePartitionResponse ResolvePartition(
+        string topicName,
+        StoredTopic? topic,
+        bool topicExists,
+        ProducePartitionRequest partitionRequest)
     {
-        if (!topicExists || topic is null || !topic.HasPartition(partitionIndex))
-            return ProducePartitionResponse.Error(partitionIndex, ProduceApi.ErrorUnknownTopicOrPartition);
+        if (!topicExists || topic is null || !topic.HasPartition(partitionRequest.PartitionIndex))
+            return ProducePartitionResponse.Error(partitionRequest.PartitionIndex, ProduceApi.ErrorUnknownTopicOrPartition);
 
-        return ProducePartitionResponse.Success(partitionIndex);
+        long baseOffset = PartitionLogStore.Instance.AppendRecordBatch(
+            topicName,
+            partitionRequest.PartitionIndex,
+            partitionRequest.Records);
+
+        return ProducePartitionResponse.Success(partitionRequest.PartitionIndex, baseOffset);
     }
 }
 
 record ProduceTopicRequest(string TopicName, IReadOnlyList<ProducePartitionRequest> Partitions);
 
-record ProducePartitionRequest(int PartitionIndex);
+record ProducePartitionRequest(int PartitionIndex, byte[] Records);
 
 record ProduceTopicResponse(string TopicName, IReadOnlyList<ProducePartitionResponse> Partitions) : IKafkaEncodable
 {
@@ -154,8 +163,8 @@ record ProducePartitionResponse(
     long LogAppendTimeMs,
     long LogStartOffset) : IKafkaEncodable
 {
-    public static ProducePartitionResponse Success(int partitionIndex) =>
-        new(partitionIndex, ErrorCode: 0, BaseOffset: 0, LogAppendTimeMs: -1, LogStartOffset: 0);
+    public static ProducePartitionResponse Success(int partitionIndex, long baseOffset = 0) =>
+        new(partitionIndex, ErrorCode: 0, BaseOffset: baseOffset, LogAppendTimeMs: -1, LogStartOffset: 0);
 
     public static ProducePartitionResponse Error(int partitionIndex, short errorCode) =>
         new(partitionIndex, errorCode, BaseOffset: -1, LogAppendTimeMs: -1, LogStartOffset: -1);
