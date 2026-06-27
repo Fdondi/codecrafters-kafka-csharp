@@ -2,13 +2,44 @@ static class KafkaRecordBatch
 {
     public const byte Magic = 2;
 
-    public const int HeaderPrefixSize = 12;
+    public const int BaseOffsetSize = 8;
+    public const int BatchLengthSize = 4;
+    public const int HeaderPrefixSize = BaseOffsetSize + BatchLengthSize;
     public const int PartitionLeaderEpochSize = 4;
     public const int MagicSize = 1;
     public const int CrcSize = 4;
     public const int CrcFieldOffset = HeaderPrefixSize + PartitionLeaderEpochSize + MagicSize;
     public const int AttributesOffset = CrcFieldOffset + CrcSize;
+    public const int AttributesSize = 2;
+    public const int LastOffsetDeltaOffset = AttributesOffset + AttributesSize;
     public const int ChecksumPayloadSizeBeforeAttributes = PartitionLeaderEpochSize + MagicSize + CrcSize;
+
+    public static long ComputeNextOffset(byte[] log)
+    {
+        long nextOffset = 0;
+        int offset = 0;
+
+        while (offset + HeaderPrefixSize <= log.Length)
+        {
+            long baseOffset = KafkaBinary.ReadInt64BigEndian(log, offset);
+            int batchLength = KafkaBinary.ReadInt32BigEndian(log, offset + 8);
+
+            if (batchLength <= 0 || offset + HeaderPrefixSize + batchLength > log.Length)
+                throw new InvalidDataException("Partition log contains a truncated record batch.");
+
+            if (offset + LastOffsetDeltaOffset + 4 > offset + HeaderPrefixSize + batchLength)
+                throw new InvalidDataException("Partition log contains a record batch without a last offset delta.");
+
+            int lastOffsetDelta = KafkaBinary.ReadInt32BigEndian(log, offset + LastOffsetDeltaOffset);
+            nextOffset = baseOffset + lastOffsetDelta + 1;
+            offset += HeaderPrefixSize + batchLength;
+        }
+
+        if (offset != log.Length)
+            throw new InvalidDataException("Partition log contains trailing bytes after the last record batch.");
+
+        return nextOffset;
+    }
 
     public static bool TryValidate(byte[] recordBatch) =>
         TryValidate(recordBatch, offset: 0, length: recordBatch.Length);

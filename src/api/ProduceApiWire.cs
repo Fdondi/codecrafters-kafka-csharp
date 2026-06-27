@@ -15,27 +15,27 @@ static class ProduceApiWire
     static readonly WireReadBlock<ProduceRequestBuilder> RequestTagBuffer =
         WireRead.TagBuffer<ProduceRequestBuilder>();
 
-    static readonly WireWriteBlock<ProduceResponseWriteContext> TopicResponses =
-        WireWrite.Custom<ProduceResponseWriteContext>(WriteTopics);
+    static readonly WireWriteBlock<ProduceResponse> TopicResponses =
+        WireWrite.Custom<ProduceResponse>(WriteTopics);
 
-    static readonly WireWriteBlock<ProduceResponseWriteContext> ThrottleTimeMs =
-        WireWrite.Int32<ProduceResponseWriteContext>((_, _) => 0);
+    static readonly WireWriteBlock<ProduceResponse> ThrottleTimeMs =
+        WireWrite.Int32<ProduceResponse>((_, _) => 0);
 
-    static readonly WireWriteBlock<ProduceResponseWriteContext> ResponseTagBuffer =
-        WireWrite.Constant<ProduceResponseWriteContext>((dest, _, _) => KafkaBinary.WriteTagBuffer(dest));
+    static readonly WireWriteBlock<ProduceResponse> ResponseTagBuffer =
+        WireWrite.Constant<ProduceResponse>((dest, _, _) => KafkaBinary.WriteTagBuffer(dest));
 
     static readonly WireSchema<ProduceRequestBuilder> ProduceRequestV10 = new(
     [
         TransactionalId, Acks, TimeoutMs, Topics, RequestTagBuffer,
     ]);
 
-    static readonly WireWriteSchema<ProduceResponseWriteContext> ProduceResponseV10 = new(
+    static readonly WireWriteSchema<ProduceResponse> ProduceResponseV10 = new(
     [
         TopicResponses, ThrottleTimeMs, ResponseTagBuffer,
     ]);
 
     static readonly WireSchema<ProduceRequestBuilder> ProduceRequestV11 = ProduceRequestV10;
-    static readonly WireWriteSchema<ProduceResponseWriteContext> ProduceResponseV11 = ProduceResponseV10;
+    static readonly WireWriteSchema<ProduceResponse> ProduceResponseV11 = ProduceResponseV10;
 
     public static ProduceRequest ParseRequest(byte[] message, ref int offset, short apiVersion)
     {
@@ -44,13 +44,10 @@ static class ProduceApiWire
         return builder.ToRequest();
     }
 
-    public static byte[] WriteResponse(int correlationId, short apiVersion, ProduceRequest request)
+    public static byte[] WriteResponse(int correlationId, short apiVersion, ProduceResponse response)
     {
         List<byte> body = [];
-        ProduceResponseSchema(apiVersion).Write(
-            body,
-            new WireContext(apiVersion),
-            new ProduceResponseWriteContext(request));
+        ProduceResponseSchema(apiVersion).Write(body, new WireContext(apiVersion), response);
         return KafkaBinary.WrapResponse(correlationId, body, responseHeaderVersion: 1);
     }
 
@@ -61,7 +58,7 @@ static class ProduceApiWire
         _ => throw new ArgumentOutOfRangeException(nameof(version), version, "Unsupported Produce request version."),
     };
 
-    static WireWriteSchema<ProduceResponseWriteContext> ProduceResponseSchema(short version) => version switch
+    static WireWriteSchema<ProduceResponse> ProduceResponseSchema(short version) => version switch
     {
         10 => ProduceResponseV10,
         11 => ProduceResponseV11,
@@ -96,8 +93,8 @@ static class ProduceApiWire
         }
     }
 
-    static void WriteTopics(List<byte> destination, WireContext ctx, ProduceResponseWriteContext context) =>
-        KafkaBinary.WriteCompactArray(destination, context.Topics);
+    static void WriteTopics(List<byte> destination, WireContext ctx, ProduceResponse response) =>
+        KafkaBinary.WriteCompactArray(destination, response.Topics);
 }
 
 sealed class ProduceRequestBuilder
@@ -105,44 +102,6 @@ sealed class ProduceRequestBuilder
     public List<ProduceTopicRequest> Topics { get; } = [];
 
     public ProduceRequest ToRequest() => new(Topics);
-}
-
-record ProduceResponseWriteContext(ProduceRequest Request)
-{
-    public IReadOnlyList<ProduceTopicResponse> Topics =>
-        Request.Topics.Select(ResolveTopic).ToArray();
-
-    static ProduceTopicResponse ResolveTopic(ProduceTopicRequest topicRequest)
-    {
-        bool topicExists = KafkaClusterMetadata.Instance.TryGetTopic(topicRequest.TopicName, out StoredTopic? topic)
-            && topic is not null;
-
-        ProducePartitionResponse[] partitions = topicRequest.Partitions
-            .Select(partitionRequest => ResolvePartition(topicRequest.TopicName, topic, topicExists, partitionRequest))
-            .ToArray();
-
-        return new ProduceTopicResponse(topicRequest.TopicName, partitions);
-    }
-
-    static ProducePartitionResponse ResolvePartition(
-        string topicName,
-        StoredTopic? topic,
-        bool topicExists,
-        ProducePartitionRequest partitionRequest)
-    {
-        if (!topicExists || topic is null || !topic.HasPartition(partitionRequest.PartitionIndex))
-            return ProducePartitionResponse.Error(partitionRequest.PartitionIndex, ProduceApi.ErrorUnknownTopicOrPartition);
-
-        if (partitionRequest.Records.Length > 0 && !KafkaRecordBatch.TryValidate(partitionRequest.Records))
-            return ProducePartitionResponse.Error(partitionRequest.PartitionIndex, ProduceApi.ErrorCorruptMessage);
-
-        long baseOffset = PartitionLogStore.Instance.AppendRecordBatch(
-            topicName,
-            partitionRequest.PartitionIndex,
-            partitionRequest.Records);
-
-        return ProducePartitionResponse.Success(partitionRequest.PartitionIndex, baseOffset);
-    }
 }
 
 record ProduceTopicRequest(string TopicName, IReadOnlyList<ProducePartitionRequest> Partitions);

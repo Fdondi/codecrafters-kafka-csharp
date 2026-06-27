@@ -2,77 +2,39 @@ using System.Buffers.Binary;
 
 sealed class PartitionLogStore
 {
-    private const int BaseOffsetSize = 8;
-    private const int BatchLengthSize = 4;
-    private const int BatchHeaderPrefixSize = BaseOffsetSize + BatchLengthSize;
-    private const int LastOffsetDeltaOffset = 23;
-
     public static PartitionLogStore Instance { get; } = new();
+
+    private readonly object _lock = new();
 
     private PartitionLogStore() {}
 
     public byte[] ReadLog(string topicName, int partitionIndex)
     {
-        string logPath = KafkaStorePaths.PartitionLog(topicName, partitionIndex);
-        return File.Exists(logPath) ? File.ReadAllBytes(logPath) : [];
+        lock (_lock)
+        {
+            string logPath = KafkaStorePaths.PartitionLog(topicName, partitionIndex);
+            return File.Exists(logPath) ? File.ReadAllBytes(logPath) : [];
+        }
     }
 
     public long AppendRecordBatch(string topicName, int partitionIndex, byte[] recordBatch)
     {
-        ValidateRecordBatch(recordBatch);
-
-        string logPath = KafkaStorePaths.PartitionLog(topicName, partitionIndex);
-        Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
-
-        long nextOffset = ComputeNextOffset(logPath);
-
-        byte[] batchToWrite = (byte[])recordBatch.Clone();
-        BinaryPrimitives.WriteInt64BigEndian(batchToWrite.AsSpan(0, BaseOffsetSize), nextOffset);
-
-        using FileStream stream = new(logPath, FileMode.Append, FileAccess.Write, FileShare.Read);
-        stream.Write(batchToWrite);
-
-        return nextOffset;
-    }
-
-    static void ValidateRecordBatch(byte[] recordBatch)
-    {
-        if (!KafkaRecordBatch.TryValidate(recordBatch))
-            throw new ArgumentException("Record batch failed validation.", nameof(recordBatch));
-    }
-
-    static long ComputeNextOffset(string logPath)
-    {
-        if (!File.Exists(logPath))
-            return 0;
-
-        return ComputeNextOffset(File.ReadAllBytes(logPath));
-    }
-
-    static long ComputeNextOffset(byte[] log)
-    {
-        long nextOffset = 0;
-        int offset = 0;
-
-        while (offset + BatchHeaderPrefixSize <= log.Length)
+        lock (_lock)
         {
-            long baseOffset = KafkaBinary.ReadInt64BigEndian(log, offset);
-            int batchLength = KafkaBinary.ReadInt32BigEndian(log, offset + BaseOffsetSize);
+            string logPath = KafkaStorePaths.PartitionLog(topicName, partitionIndex);
+            Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
 
-            if (batchLength <= 0 || offset + BatchHeaderPrefixSize + batchLength > log.Length)
-                throw new InvalidDataException("Partition log contains a truncated record batch.");
+            long nextOffset = File.Exists(logPath)
+                ? KafkaRecordBatch.ComputeNextOffset(File.ReadAllBytes(logPath))
+                : 0;
 
-            if (offset + LastOffsetDeltaOffset + 4 > offset + BatchHeaderPrefixSize + batchLength)
-                throw new InvalidDataException("Partition log contains a record batch without a last offset delta.");
+            byte[] batchToWrite = (byte[])recordBatch.Clone();
+            BinaryPrimitives.WriteInt64BigEndian(batchToWrite.AsSpan(0, KafkaRecordBatch.BaseOffsetSize), nextOffset);
 
-            int lastOffsetDelta = KafkaBinary.ReadInt32BigEndian(log, offset + LastOffsetDeltaOffset);
-            nextOffset = baseOffset + lastOffsetDelta + 1;
-            offset += BatchHeaderPrefixSize + batchLength;
+            using FileStream stream = new(logPath, FileMode.Append, FileAccess.Write, FileShare.Read);
+            stream.Write(batchToWrite);
+
+            return nextOffset;
         }
-
-        if (offset != log.Length)
-            throw new InvalidDataException("Partition log contains trailing bytes after the last record batch.");
-
-        return nextOffset;
     }
 }

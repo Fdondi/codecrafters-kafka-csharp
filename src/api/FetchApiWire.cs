@@ -46,35 +46,35 @@ static class FetchApiWire
     static readonly WireReadBlock<FetchForgottenTopicBuilder> ForgottenTopicTagBuffer =
         WireRead.TagBuffer<FetchForgottenTopicBuilder>();
 
-    static readonly WireWriteBlock<FetchResponseWriteContext> ThrottleTimeMs =
-        WireWrite.Int32<FetchResponseWriteContext>((_, _) => 0);
-    static readonly WireWriteBlock<FetchResponseWriteContext> ErrorCode =
-        WireWrite.Int16<FetchResponseWriteContext>((ctx, _) => ctx.ErrorCode);
-    static readonly WireWriteBlock<FetchResponseWriteContext> ResponseSessionId =
-        WireWrite.Int32<FetchResponseWriteContext>((ctx, _) => ctx.SessionId);
-    static readonly WireWriteBlock<FetchResponseWriteContext> TopicResponses =
-        WireWrite.Custom<FetchResponseWriteContext>(WriteTopicResponses);
-    static readonly WireWriteBlock<FetchResponseWriteContext> ResponseTagBuffer =
-        WireWrite.Constant<FetchResponseWriteContext>((dest, _, _) => KafkaBinary.WriteTagBuffer(dest));
+    static readonly WireWriteBlock<FetchResponse> ThrottleTimeMs =
+        WireWrite.Int32<FetchResponse>((_, _) => 0);
+    static readonly WireWriteBlock<FetchResponse> ErrorCode =
+        WireWrite.Int16<FetchResponse>((ctx, _) => ctx.ErrorCode);
+    static readonly WireWriteBlock<FetchResponse> ResponseSessionId =
+        WireWrite.Int32<FetchResponse>((ctx, _) => ctx.SessionId);
+    static readonly WireWriteBlock<FetchResponse> TopicResponses =
+        WireWrite.Custom<FetchResponse>(WriteTopicResponses);
+    static readonly WireWriteBlock<FetchResponse> ResponseTagBuffer =
+        WireWrite.Constant<FetchResponse>((dest, _, _) => KafkaBinary.WriteTagBuffer(dest));
 
-    static readonly WireWriteBlock<FetchPartitionWriteContext> PartitionIndexWrite =
-        WireWrite.Int32<FetchPartitionWriteContext>((ctx, _) => ctx.PartitionIndex);
-    static readonly WireWriteBlock<FetchPartitionWriteContext> PartitionErrorCodeWrite =
-        WireWrite.Int16<FetchPartitionWriteContext>((ctx, _) => ctx.ErrorCode);
-    static readonly WireWriteBlock<FetchPartitionWriteContext> HighWatermarkWrite =
-        WireWrite.Int64<FetchPartitionWriteContext>((_, _) => 0);
-    static readonly WireWriteBlock<FetchPartitionWriteContext> LastStableOffsetWrite =
-        WireWrite.Int64<FetchPartitionWriteContext>((_, _) => -1);
-    static readonly WireWriteBlock<FetchPartitionWriteContext> LogStartOffsetWrite =
-        WireWrite.Int64<FetchPartitionWriteContext>((_, _) => -1);
-    static readonly WireWriteBlock<FetchPartitionWriteContext> AbortedTransactionsWrite =
-        WireWrite.Custom<FetchPartitionWriteContext>(WriteAbortedTransactions);
-    static readonly WireWriteBlock<FetchPartitionWriteContext> PreferredReadReplicaWrite =
-        WireWrite.Int32<FetchPartitionWriteContext>((_, _) => -1);
-    static readonly WireWriteBlock<FetchPartitionWriteContext> RecordsWrite =
-        WireWrite.Custom<FetchPartitionWriteContext>(WriteRecords);
-    static readonly WireWriteBlock<FetchPartitionWriteContext> PartitionTagBufferWrite =
-        WireWrite.Constant<FetchPartitionWriteContext>((dest, _, _) => KafkaBinary.WriteTagBuffer(dest));
+    static readonly WireWriteBlock<FetchPartitionResult> PartitionIndexWrite =
+        WireWrite.Int32<FetchPartitionResult>((ctx, _) => ctx.PartitionIndex);
+    static readonly WireWriteBlock<FetchPartitionResult> PartitionErrorCodeWrite =
+        WireWrite.Int16<FetchPartitionResult>((ctx, _) => ctx.ErrorCode);
+    static readonly WireWriteBlock<FetchPartitionResult> HighWatermarkWrite =
+        WireWrite.Int64<FetchPartitionResult>((_, _) => 0);
+    static readonly WireWriteBlock<FetchPartitionResult> LastStableOffsetWrite =
+        WireWrite.Int64<FetchPartitionResult>((_, _) => -1);
+    static readonly WireWriteBlock<FetchPartitionResult> LogStartOffsetWrite =
+        WireWrite.Int64<FetchPartitionResult>((_, _) => -1);
+    static readonly WireWriteBlock<FetchPartitionResult> AbortedTransactionsWrite =
+        WireWrite.Custom<FetchPartitionResult>(WriteAbortedTransactions);
+    static readonly WireWriteBlock<FetchPartitionResult> PreferredReadReplicaWrite =
+        WireWrite.Int32<FetchPartitionResult>((_, _) => -1);
+    static readonly WireWriteBlock<FetchPartitionResult> RecordsWrite =
+        WireWrite.Custom<FetchPartitionResult>(WriteRecords);
+    static readonly WireWriteBlock<FetchPartitionResult> PartitionTagBufferWrite =
+        WireWrite.Constant<FetchPartitionResult>((dest, _, _) => KafkaBinary.WriteTagBuffer(dest));
 
     // --- Fetch request body ---
     // Each version lists every block on the wire, in order. Aliases mean "same as previous".
@@ -248,62 +248,62 @@ static class FetchApiWire
 
     // --- Fetch response body ---
 
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV0 = new([TopicResponses]);
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV0 = new([TopicResponses]);
 
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV1 = new(
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV1 = new(
     [
         ThrottleTimeMs, // added in v1
         TopicResponses,
     ]);
 
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV2 = FetchResponseV1; // unchanged from v1
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV3 = FetchResponseV1; // unchanged from v1
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV4 = FetchResponseV1; // unchanged from v1
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV5 = FetchResponseV1; // unchanged from v1
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV6 = FetchResponseV1; // unchanged from v1
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV2 = FetchResponseV1; // unchanged from v1
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV3 = FetchResponseV1; // unchanged from v1
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV4 = FetchResponseV1; // unchanged from v1
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV5 = FetchResponseV1; // unchanged from v1
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV6 = FetchResponseV1; // unchanged from v1
 
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV7 = new(
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV7 = new(
     [
         ThrottleTimeMs,
         ErrorCode, ResponseSessionId, // added in v7
         TopicResponses,
     ]);
 
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV8 = FetchResponseV7; // unchanged from v7
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV9 = FetchResponseV7; // unchanged from v7
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV10 = FetchResponseV7; // unchanged from v7
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV11 = FetchResponseV7; // unchanged from v7
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV8 = FetchResponseV7; // unchanged from v7
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV9 = FetchResponseV7; // unchanged from v7
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV10 = FetchResponseV7; // unchanged from v7
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV11 = FetchResponseV7; // unchanged from v7
 
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV12 = new(
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV12 = new(
     [
         ThrottleTimeMs, ErrorCode, ResponseSessionId, TopicResponses,
         ResponseTagBuffer, // added in v12; also switches records to compact encoding
     ]);
 
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV13 = FetchResponseV12; // unchanged from v12
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV14 = FetchResponseV12; // unchanged from v12
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV15 = FetchResponseV12; // unchanged from v12
-    static readonly WireWriteSchema<FetchResponseWriteContext> FetchResponseV16 = FetchResponseV12; // unchanged from v12
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV13 = FetchResponseV12; // unchanged from v12
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV14 = FetchResponseV12; // unchanged from v12
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV15 = FetchResponseV12; // unchanged from v12
+    static readonly WireWriteSchema<FetchResponse> FetchResponseV16 = FetchResponseV12; // unchanged from v12
 
     // --- Fetch response: each partition entry ---
 
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV0 = new(
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV0 = new(
     [
         PartitionIndexWrite, PartitionErrorCodeWrite, HighWatermarkWrite, RecordsWrite,
     ]);
 
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV1 = FetchPartitionResponseV0; // unchanged from v0
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV2 = FetchPartitionResponseV0; // unchanged from v0
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV3 = FetchPartitionResponseV0; // unchanged from v0
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV1 = FetchPartitionResponseV0; // unchanged from v0
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV2 = FetchPartitionResponseV0; // unchanged from v0
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV3 = FetchPartitionResponseV0; // unchanged from v0
 
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV4 = new(
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV4 = new(
     [
         PartitionIndexWrite, PartitionErrorCodeWrite, HighWatermarkWrite,
         LastStableOffsetWrite, AbortedTransactionsWrite, // added in v4
         RecordsWrite,
     ]);
 
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV5 = new(
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV5 = new(
     [
         PartitionIndexWrite, PartitionErrorCodeWrite, HighWatermarkWrite,
         LastStableOffsetWrite,
@@ -312,13 +312,13 @@ static class FetchApiWire
         RecordsWrite,
     ]);
 
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV6 = FetchPartitionResponseV5; // unchanged from v5
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV7 = FetchPartitionResponseV5; // unchanged from v5
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV8 = FetchPartitionResponseV5; // unchanged from v5
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV9 = FetchPartitionResponseV5; // unchanged from v5
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV10 = FetchPartitionResponseV5; // unchanged from v5
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV6 = FetchPartitionResponseV5; // unchanged from v5
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV7 = FetchPartitionResponseV5; // unchanged from v5
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV8 = FetchPartitionResponseV5; // unchanged from v5
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV9 = FetchPartitionResponseV5; // unchanged from v5
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV10 = FetchPartitionResponseV5; // unchanged from v5
 
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV11 = new(
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV11 = new(
     [
         PartitionIndexWrite, PartitionErrorCodeWrite, HighWatermarkWrite,
         LastStableOffsetWrite, LogStartOffsetWrite, AbortedTransactionsWrite,
@@ -326,7 +326,7 @@ static class FetchApiWire
         RecordsWrite,
     ]);
 
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV12 = new(
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV12 = new(
     [
         PartitionIndexWrite, PartitionErrorCodeWrite, HighWatermarkWrite,
         LastStableOffsetWrite, LogStartOffsetWrite, AbortedTransactionsWrite,
@@ -334,10 +334,10 @@ static class FetchApiWire
         PartitionTagBufferWrite, // added in v12; records switch to COMPACT_RECORDS
     ]);
 
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV13 = FetchPartitionResponseV12; // unchanged from v12
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV14 = FetchPartitionResponseV12; // unchanged from v12
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV15 = FetchPartitionResponseV12; // unchanged from v12
-    static readonly WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseV16 = FetchPartitionResponseV12; // unchanged from v12
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV13 = FetchPartitionResponseV12; // unchanged from v12
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV14 = FetchPartitionResponseV12; // unchanged from v12
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV15 = FetchPartitionResponseV12; // unchanged from v12
+    static readonly WireWriteSchema<FetchPartitionResult> FetchPartitionResponseV16 = FetchPartitionResponseV12; // unchanged from v12
 
     public static FetchRequest ParseRequest(byte[] message, ref int offset, short apiVersion)
     {
@@ -346,10 +346,10 @@ static class FetchApiWire
         return builder.ToRequest();
     }
 
-    public static byte[] WriteResponse(int correlationId, short apiVersion, FetchResponseWriteContext context)
+    public static byte[] WriteResponse(int correlationId, short apiVersion, FetchResponse response)
     {
         List<byte> body = [];
-        FetchResponseSchema(apiVersion).Write(body, new WireContext(apiVersion), context);
+        FetchResponseSchema(apiVersion).Write(body, new WireContext(apiVersion), response);
         return KafkaBinary.WrapResponse(
             correlationId,
             body,
@@ -437,7 +437,7 @@ static class FetchApiWire
         _ => throw new ArgumentOutOfRangeException(nameof(version), version, "Unsupported Fetch forgotten-topic version."),
     };
 
-    static WireWriteSchema<FetchResponseWriteContext> FetchResponseSchema(short version) => version switch
+    static WireWriteSchema<FetchResponse> FetchResponseSchema(short version) => version switch
     {
         0 => FetchResponseV0,
         1 => FetchResponseV1,
@@ -459,7 +459,7 @@ static class FetchApiWire
         _ => throw new ArgumentOutOfRangeException(nameof(version), version, "Unsupported Fetch response version."),
     };
 
-    static WireWriteSchema<FetchPartitionWriteContext> FetchPartitionResponseSchema(short version) => version switch
+    static WireWriteSchema<FetchPartitionResult> FetchPartitionResponseSchema(short version) => version switch
     {
         0 => FetchPartitionResponseV0,
         1 => FetchPartitionResponseV1,
@@ -517,80 +517,32 @@ static class FetchApiWire
     static void ReadForgottenTopicPartitions(byte[] buffer, ref int offset, WireContext ctx, FetchForgottenTopicBuilder builder) =>
         builder.Partitions = WireArray.ReadInt32Array(buffer, ref offset, ctx);
 
-    static void WriteTopicResponses(List<byte> destination, WireContext ctx, FetchResponseWriteContext context)
+    static void WriteTopicResponses(List<byte> destination, WireContext ctx, FetchResponse response)
     {
-        WireArray.WriteLength(destination, ctx, context.Topics.Count);
-        foreach (FetchableTopicRequest topic in context.Topics)
-            WriteTopicResponse(destination, ctx, context, topic);
+        WireArray.WriteLength(destination, ctx, response.Topics.Count);
+        foreach (FetchTopicResult topic in response.Topics)
+            WriteTopicResponse(destination, ctx, topic);
     }
 
-    static void WriteTopicResponse(
-        List<byte> destination,
-        WireContext ctx,
-        FetchResponseWriteContext context,
-        FetchableTopicRequest topic)
+    static void WriteTopicResponse(List<byte> destination, WireContext ctx, FetchTopicResult topic)
     {
         if (ctx.ApiVersion >= 13)
             KafkaBinary.WriteUuid(destination, topic.TopicId);
         else
             WriteString(destination, ctx, topic.TopicName);
 
-        if (!TryResolveTopic(topic, ctx.ApiVersion, out StoredTopic? storedTopic) || storedTopic is null)
-        {
-            WriteUnknownTopicPartitions(destination, ctx, topic);
-            if (ctx.Compact)
-                KafkaBinary.WriteTagBuffer(destination);
-            return;
-        }
+        WireArray.WriteLength(destination, ctx, topic.Partitions.Count);
+        foreach (FetchPartitionResult partition in topic.Partitions)
+            WritePartitionData(destination, ctx, partition);
 
-        WritePartitionResponses(destination, ctx, storedTopic, topic.Partitions);
         if (ctx.Compact)
             KafkaBinary.WriteTagBuffer(destination);
     }
 
-    static void WriteUnknownTopicPartitions(List<byte> destination, WireContext ctx, FetchableTopicRequest topic)
-    {
-        short errorCode = ctx.ApiVersion >= 13
-            ? FetchApi.ErrorUnknownTopicId
-            : DescribeTopicPartitionsApi.ErrorUnknownTopicOrPartition;
-
-        if (ctx.ApiVersion >= 13)
-        {
-            WireArray.WriteLength(destination, ctx, 1);
-            WritePartitionData(destination, ctx, new FetchPartitionWriteContext(0, errorCode, []));
-            return;
-        }
-
-        IEnumerable<FetchPartitionRequest> partitions = topic.Partitions.Count > 0
-            ? topic.Partitions
-            : [new FetchPartitionRequest(0, -1, 0, -1, -1, 0)];
-
-        WireArray.WriteLength(destination, ctx, partitions.Count());
-        foreach (FetchPartitionRequest partition in partitions)
-            WritePartitionData(destination, ctx, new FetchPartitionWriteContext(partition.PartitionIndex, errorCode, []));
-    }
-
-    static void WritePartitionResponses(
-        List<byte> destination,
-        WireContext ctx,
-        StoredTopic topic,
-        IReadOnlyList<FetchPartitionRequest> partitions)
-    {
-        WireArray.WriteLength(destination, ctx, partitions.Count);
-        foreach (FetchPartitionRequest partition in partitions)
-        {
-            byte[] records = PartitionLogStore.Instance.ReadLog(topic.Name, partition.PartitionIndex);
-            WritePartitionData(
-                destination,
-                ctx,
-                new FetchPartitionWriteContext(partition.PartitionIndex, ErrorCode: 0, records));
-        }
-    }
-
-    static void WritePartitionData(List<byte> destination, WireContext ctx, FetchPartitionWriteContext partition) =>
+    static void WritePartitionData(List<byte> destination, WireContext ctx, FetchPartitionResult partition) =>
         FetchPartitionResponseSchema(ctx.ApiVersion).Write(destination, ctx, partition);
 
-    static void WriteAbortedTransactions(List<byte> destination, WireContext ctx, FetchPartitionWriteContext partition)
+    static void WriteAbortedTransactions(List<byte> destination, WireContext ctx, FetchPartitionResult partition)
     {
         if (ctx.Compact)
             KafkaBinary.WriteNullCompactInt32Array(destination);
@@ -598,7 +550,7 @@ static class FetchApiWire
             KafkaBinary.WriteNullLegacyArray(destination);
     }
 
-    static void WriteRecords(List<byte> destination, WireContext ctx, FetchPartitionWriteContext partition)
+    static void WriteRecords(List<byte> destination, WireContext ctx, FetchPartitionResult partition)
     {
         if (ctx.Compact)
             KafkaBinary.WriteCompactBytes(destination, partition.Records);
@@ -612,14 +564,6 @@ static class FetchApiWire
             KafkaBinary.WriteCompactString(destination, value);
         else
             KafkaBinary.WriteString(destination, value);
-    }
-
-    static bool TryResolveTopic(FetchableTopicRequest topic, short apiVersion, out StoredTopic? storedTopic)
-    {
-        if (apiVersion >= 13)
-            return KafkaClusterMetadata.Instance.TryGetTopicById(topic.TopicId, out storedTopic);
-
-        return KafkaClusterMetadata.Instance.TryGetTopic(topic.TopicName, out storedTopic);
     }
 }
 
@@ -680,7 +624,3 @@ sealed class FetchForgottenTopicBuilder
 
     public FetchForgottenTopicData ToForgottenTopic() => new(TopicId, TopicName, Partitions);
 }
-
-record FetchResponseWriteContext(short ErrorCode, int SessionId, IReadOnlyList<FetchableTopicRequest> Topics);
-
-record FetchPartitionWriteContext(int PartitionIndex, short ErrorCode, byte[] Records);
