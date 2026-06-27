@@ -1,40 +1,162 @@
 using System.Buffers.Binary;
 
+readonly record struct PartitionKey(string TopicName, int PartitionIndex);
+
+sealed class LogBatchIndexEntry(long baseOffset, long lastOffset, int fileOffset, int size)
+{
+    public long BaseOffset { get; } = baseOffset;
+    public long LastOffset { get; } = lastOffset;
+    public int FileOffset { get; } = fileOffset;
+    public int Size { get; } = size;
+}
+
+sealed class PartitionLogState
+{
+    public object Lock { get; } = new();
+    public bool Loaded { get; set; }
+    public long NextOffset { get; set; }
+    public long FileLength { get; set; }
+    public List<LogBatchIndexEntry> Batches { get; } = [];
+}
+
 sealed class PartitionLogStore
 {
+    public const int DefaultFetchMaxBytes = 1_048_576;
+
     public static PartitionLogStore Instance { get; } = new();
 
-    private readonly object _lock = new();
+    private readonly object _statesLock = new();
+    private readonly Dictionary<PartitionKey, PartitionLogState> _states = new();
 
     private PartitionLogStore() {}
 
-    public byte[] ReadLog(string topicName, int partitionIndex)
+    public byte[] ReadLog(string topicName, int partitionIndex, long fetchOffset, int maxBytes)
     {
-        lock (_lock)
+        if (maxBytes <= 0)
+            maxBytes = DefaultFetchMaxBytes;
+
+        PartitionLogState state = GetState(topicName, partitionIndex);
+        string logPath = KafkaStorePaths.PartitionLog(topicName, partitionIndex);
+
+        lock (state.Lock)
         {
-            string logPath = KafkaStorePaths.PartitionLog(topicName, partitionIndex);
-            return File.Exists(logPath) ? File.ReadAllBytes(logPath) : [];
+            EnsureLoaded(state, logPath);
+            return ReadFromLog(logPath, state, fetchOffset, maxBytes);
         }
     }
 
     public long AppendRecordBatch(string topicName, int partitionIndex, byte[] recordBatch)
     {
-        lock (_lock)
+        PartitionLogState state = GetState(topicName, partitionIndex);
+        string logPath = KafkaStorePaths.PartitionLog(topicName, partitionIndex);
+
+        lock (state.Lock)
         {
-            string logPath = KafkaStorePaths.PartitionLog(topicName, partitionIndex);
+            EnsureLoaded(state, logPath);
             Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
 
-            long nextOffset = File.Exists(logPath)
-                ? KafkaRecordBatch.ComputeNextOffset(File.ReadAllBytes(logPath))
-                : 0;
+            long assignedOffset = state.NextOffset;
+            int batchSize = KafkaRecordBatch.TotalBatchSize(recordBatch);
+            int lastOffsetDelta = KafkaRecordBatch.ReadLastOffsetDelta(recordBatch);
+            long lastOffset = assignedOffset + lastOffsetDelta;
 
             byte[] batchToWrite = (byte[])recordBatch.Clone();
-            BinaryPrimitives.WriteInt64BigEndian(batchToWrite.AsSpan(0, KafkaRecordBatch.BaseOffsetSize), nextOffset);
+            BinaryPrimitives.WriteInt64BigEndian(batchToWrite.AsSpan(0, KafkaRecordBatch.BaseOffsetSize), assignedOffset);
 
-            using FileStream stream = new(logPath, FileMode.Append, FileAccess.Write, FileShare.Read);
-            stream.Write(batchToWrite);
+            int fileOffset = (int)state.FileLength;
+            using (FileStream stream = new(logPath, FileMode.Append, FileAccess.Write, FileShare.Read))
+                stream.Write(batchToWrite);
 
-            return nextOffset;
+            state.Batches.Add(new LogBatchIndexEntry(assignedOffset, lastOffset, fileOffset, batchSize));
+            state.NextOffset = lastOffset + 1;
+            state.FileLength += batchSize;
+
+            return assignedOffset;
         }
+    }
+
+    PartitionLogState GetState(string topicName, int partitionIndex)
+    {
+        PartitionKey key = new(topicName, partitionIndex);
+        lock (_statesLock)
+        {
+            if (!_states.TryGetValue(key, out PartitionLogState? state))
+            {
+                state = new PartitionLogState();
+                _states[key] = state;
+            }
+
+            return state;
+        }
+    }
+
+    static void EnsureLoaded(PartitionLogState state, string logPath)
+    {
+        if (state.Loaded)
+            return;
+
+        if (!File.Exists(logPath))
+        {
+            state.Loaded = true;
+            return;
+        }
+
+        byte[] log = File.ReadAllBytes(logPath);
+        IReadOnlyList<KafkaRecordBatch.BatchIndexEntry> entries = KafkaRecordBatch.IndexLog(log);
+
+        state.Batches.EnsureCapacity(entries.Count);
+        foreach (KafkaRecordBatch.BatchIndexEntry entry in entries)
+            state.Batches.Add(new LogBatchIndexEntry(entry.BaseOffset, entry.LastOffset, entry.FileOffset, entry.Size));
+
+        state.NextOffset = entries.Count > 0 ? entries[^1].LastOffset + 1 : 0;
+        state.FileLength = log.Length;
+        state.Loaded = true;
+    }
+
+    static byte[] ReadFromLog(string logPath, PartitionLogState state, long fetchOffset, int maxBytes)
+    {
+        int batchIndex = FindBatchIndex(state.Batches, fetchOffset);
+        if (batchIndex < 0)
+            return [];
+
+        using FileStream stream = new(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using MemoryStream result = new(capacity: Math.Min(maxBytes, 4096));
+        int remaining = maxBytes;
+
+        for (int index = batchIndex; index < state.Batches.Count && remaining > 0; index++)
+        {
+            LogBatchIndexEntry batch = state.Batches[index];
+            if (batch.Size > remaining)
+                break;
+
+            stream.Seek(batch.FileOffset, SeekOrigin.Begin);
+            byte[] buffer = new byte[batch.Size];
+            stream.ReadExactly(buffer);
+            result.Write(buffer);
+            remaining -= batch.Size;
+        }
+
+        return result.ToArray();
+    }
+
+    static int FindBatchIndex(IReadOnlyList<LogBatchIndexEntry> batches, long fetchOffset)
+    {
+        int low = 0;
+        int high = batches.Count - 1;
+        int candidate = -1;
+
+        while (low <= high)
+        {
+            int mid = low + (high - low) / 2;
+            if (batches[mid].LastOffset >= fetchOffset)
+            {
+                candidate = mid;
+                high = mid - 1;
+            }
+            else
+                low = mid + 1;
+        }
+
+        return candidate;
     }
 }

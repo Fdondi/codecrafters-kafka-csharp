@@ -48,7 +48,11 @@ class FetchApi : KafkaApiHandler<FetchRequest>
         new(
             partition.PartitionIndex,
             ErrorCode: 0,
-            PartitionLogStore.Instance.ReadLog(topic.Name, partition.PartitionIndex));
+            PartitionLogStore.Instance.ReadLog(
+                topic.Name,
+                partition.PartitionIndex,
+                partition.FetchOffset,
+                partition.PartitionMaxBytes));
 
     static bool TryResolveTopic(FetchableTopicRequest topic, short apiVersion, out StoredTopic? storedTopic)
     {

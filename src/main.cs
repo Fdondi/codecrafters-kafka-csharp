@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Sockets;
 
+const int MaxMessageSize = 1_048_576;
+
 byte[] ReadExactly(Socket socket, int count)
 {
     byte[] buffer = new byte[count];
@@ -13,6 +15,18 @@ byte[] ReadExactly(Socket socket, int count)
         totalRead += read;
     }
     return buffer;
+}
+
+void SendAll(Socket socket, byte[] data)
+{
+    int sent = 0;
+    while (sent < data.Length)
+    {
+        int written = socket.Send(data, sent, data.Length - sent, SocketFlags.None);
+        if (written == 0)
+            throw new IOException("Connection closed before all bytes were sent.");
+        sent += written;
+    }
 }
 
 (RequestHeader Header, int BodyOffset) ParseRequestHeader(byte[] message)
@@ -48,14 +62,21 @@ void HandleClient(Socket client)
                 int messageSize = KafkaBinary.ReadInt32BigEndian(
                     ReadExactly(client, 4),
                     0);
+
+                if (messageSize <= 0 || messageSize > MaxMessageSize)
+                    break;
+
                 byte[] message = ReadExactly(client, messageSize);
                 (RequestHeader header, int bodyOffset) = ParseRequestHeader(message);
 
                 byte[] response = KafkaApiRegistry.Handle(header, message, bodyOffset);
-                client.Send(response);
+                SendAll(client, response);
             }
         }
         catch (IOException)
+        {
+        }
+        catch (Exception)
         {
         }
     }

@@ -14,31 +14,49 @@ static class KafkaRecordBatch
     public const int LastOffsetDeltaOffset = AttributesOffset + AttributesSize;
     public const int ChecksumPayloadSizeBeforeAttributes = PartitionLeaderEpochSize + MagicSize + CrcSize;
 
-    public static long ComputeNextOffset(byte[] log)
+    public readonly struct BatchIndexEntry(long baseOffset, long lastOffset, int fileOffset, int size)
     {
-        long nextOffset = 0;
+        public long BaseOffset { get; } = baseOffset;
+        public long LastOffset { get; } = lastOffset;
+        public int FileOffset { get; } = fileOffset;
+        public int Size { get; } = size;
+    }
+
+    public static int ReadBatchLength(byte[] data, int offset = 0) =>
+        KafkaBinary.ReadInt32BigEndian(data, offset + BaseOffsetSize);
+
+    public static int TotalBatchSize(byte[] data, int offset = 0) =>
+        HeaderPrefixSize + ReadBatchLength(data, offset);
+
+    public static int ReadLastOffsetDelta(byte[] data, int offset = 0) =>
+        KafkaBinary.ReadInt32BigEndian(data, offset + LastOffsetDeltaOffset);
+
+    public static List<BatchIndexEntry> IndexLog(byte[] log)
+    {
+        List<BatchIndexEntry> batches = [];
         int offset = 0;
 
         while (offset + HeaderPrefixSize <= log.Length)
         {
             long baseOffset = KafkaBinary.ReadInt64BigEndian(log, offset);
-            int batchLength = KafkaBinary.ReadInt32BigEndian(log, offset + 8);
+            int batchLength = KafkaBinary.ReadInt32BigEndian(log, offset + BaseOffsetSize);
+            int batchSize = HeaderPrefixSize + batchLength;
 
-            if (batchLength <= 0 || offset + HeaderPrefixSize + batchLength > log.Length)
+            if (batchLength <= 0 || offset + batchSize > log.Length)
                 throw new InvalidDataException("Partition log contains a truncated record batch.");
 
-            if (offset + LastOffsetDeltaOffset + 4 > offset + HeaderPrefixSize + batchLength)
+            if (offset + LastOffsetDeltaOffset + 4 > offset + batchSize)
                 throw new InvalidDataException("Partition log contains a record batch without a last offset delta.");
 
             int lastOffsetDelta = KafkaBinary.ReadInt32BigEndian(log, offset + LastOffsetDeltaOffset);
-            nextOffset = baseOffset + lastOffsetDelta + 1;
-            offset += HeaderPrefixSize + batchLength;
+            batches.Add(new BatchIndexEntry(baseOffset, baseOffset + lastOffsetDelta, offset, batchSize));
+            offset += batchSize;
         }
 
         if (offset != log.Length)
             throw new InvalidDataException("Partition log contains trailing bytes after the last record batch.");
 
-        return nextOffset;
+        return batches;
     }
 
     public static bool TryValidate(byte[] recordBatch) =>
@@ -49,7 +67,7 @@ static class KafkaRecordBatch
         if (length < HeaderPrefixSize)
             return false;
 
-        int batchLength = KafkaBinary.ReadInt32BigEndian(data, offset + 8);
+        int batchLength = KafkaBinary.ReadInt32BigEndian(data, offset + BaseOffsetSize);
         if (batchLength <= ChecksumPayloadSizeBeforeAttributes
             || HeaderPrefixSize + batchLength > length)
             return false;
