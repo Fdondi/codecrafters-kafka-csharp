@@ -1,8 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
 
-const int MaxMessageSize = 1_048_576;
-
 byte[] ReadExactly(Socket socket, int count)
 {
     byte[] buffer = new byte[count];
@@ -63,7 +61,7 @@ void HandleClient(Socket client)
                     ReadExactly(client, 4),
                     0);
 
-                if (messageSize <= 0 || messageSize > MaxMessageSize)
+                if (messageSize <= 0 || messageSize > BrokerConfig.MaxMessageSize)
                     break;
 
                 byte[] message = ReadExactly(client, messageSize);
@@ -85,10 +83,7 @@ void HandleClient(Socket client)
 TcpListener server = new TcpListener(IPAddress.Any, 9092);
 server.Start();
 
+using BrokerThreadPool threadPool = new(BrokerConfig.WorkerThreadCount, HandleClient);
+
 while (true)
-{
-    Socket client = server.AcceptSocket();
-    Thread thread = new Thread(() => HandleClient(client));
-    thread.IsBackground = true;
-    thread.Start();
-}
+    threadPool.Enqueue(server.AcceptSocket());

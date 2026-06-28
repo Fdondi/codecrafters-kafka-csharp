@@ -37,10 +37,11 @@ sealed class PartitionLogStore
 
         PartitionLogState state = GetState(topicName, partitionIndex);
         string logPath = KafkaStorePaths.PartitionLog(topicName, partitionIndex);
+        string checkpointPath = KafkaStorePaths.PartitionCheckpoint(topicName, partitionIndex);
 
         lock (state.Lock)
         {
-            EnsureLoaded(state, logPath);
+            EnsureLoaded(state, logPath, checkpointPath);
             return ReadFromLog(logPath, state, fetchOffset, maxBytes);
         }
     }
@@ -49,10 +50,11 @@ sealed class PartitionLogStore
     {
         PartitionLogState state = GetState(topicName, partitionIndex);
         string logPath = KafkaStorePaths.PartitionLog(topicName, partitionIndex);
+        string checkpointPath = KafkaStorePaths.PartitionCheckpoint(topicName, partitionIndex);
 
         lock (state.Lock)
         {
-            EnsureLoaded(state, logPath);
+            EnsureLoaded(state, logPath, checkpointPath);
             Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
 
             long assignedOffset = state.NextOffset;
@@ -65,11 +67,16 @@ sealed class PartitionLogStore
 
             int fileOffset = (int)state.FileLength;
             using (FileStream stream = new(logPath, FileMode.Append, FileAccess.Write, FileShare.Read))
+            {
                 stream.Write(batchToWrite);
+                stream.Flush(flushToDisk: true);
+            }
 
             state.Batches.Add(new LogBatchIndexEntry(assignedOffset, lastOffset, fileOffset, batchSize));
             state.NextOffset = lastOffset + 1;
             state.FileLength += batchSize;
+
+            PartitionLogCheckpoint.Save(checkpointPath, state);
 
             return assignedOffset;
         }
@@ -90,13 +97,23 @@ sealed class PartitionLogStore
         }
     }
 
-    static void EnsureLoaded(PartitionLogState state, string logPath)
+    static void EnsureLoaded(PartitionLogState state, string logPath, string checkpointPath)
     {
         if (state.Loaded)
             return;
 
         if (!File.Exists(logPath))
         {
+            state.Loaded = true;
+            return;
+        }
+
+        long logLength = new FileInfo(logPath).Length;
+
+        if (PartitionLogCheckpoint.TryLoad(checkpointPath, logLength, out PartitionLogCheckpointData? checkpoint)
+            && checkpoint is not null)
+        {
+            ApplyCheckpoint(state, checkpoint);
             state.Loaded = true;
             return;
         }
@@ -111,6 +128,19 @@ sealed class PartitionLogStore
         state.NextOffset = entries.Count > 0 ? entries[^1].LastOffset + 1 : 0;
         state.FileLength = log.Length;
         state.Loaded = true;
+
+        PartitionLogCheckpoint.Save(checkpointPath, state);
+    }
+
+    static void ApplyCheckpoint(PartitionLogState state, PartitionLogCheckpointData checkpoint)
+    {
+        state.Batches.Clear();
+        state.Batches.EnsureCapacity(checkpoint.Batches.Count);
+        foreach (LogBatchIndexEntry batch in checkpoint.Batches)
+            state.Batches.Add(batch);
+
+        state.NextOffset = checkpoint.NextOffset;
+        state.FileLength = checkpoint.FileLength;
     }
 
     static byte[] ReadFromLog(string logPath, PartitionLogState state, long fetchOffset, int maxBytes)
