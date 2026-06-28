@@ -78,7 +78,7 @@ static class PartitionLogCheckpoint
         }
     }
 
-    public static void Save(string checkpointPath, PartitionLogState state)
+    public static void Save(string checkpointPath, PartitionLogState state, bool flushToDisk = true)
     {
         byte[] payload = Encode(state);
         string tempPath = checkpointPath + ".tmp";
@@ -87,7 +87,7 @@ static class PartitionLogCheckpoint
         using (FileStream stream = new(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
         {
             stream.Write(payload);
-            stream.Flush(flushToDisk: true);
+            stream.Flush(flushToDisk);
         }
 
         File.Move(tempPath, checkpointPath, overwrite: true);

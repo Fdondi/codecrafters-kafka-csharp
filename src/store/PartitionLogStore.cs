@@ -17,6 +17,11 @@ sealed class PartitionLogState
     public long NextOffset { get; set; }
     public long FileLength { get; set; }
     public List<LogBatchIndexEntry> Batches { get; } = [];
+    public bool Dirty { get; set; }
+    public string LogPath { get; set; } = "";
+    public string CheckpointPath { get; set; } = "";
+    public DateTime FirstDirtyUtc { get; set; }
+    public DateTime LastFsyncUtc { get; set; }
 }
 
 sealed class PartitionLogStore
@@ -27,8 +32,13 @@ sealed class PartitionLogStore
 
     private readonly object _statesLock = new();
     private readonly Dictionary<PartitionKey, PartitionLogState> _states = new();
+    private readonly PartitionSyncFlusher _syncFlusher;
 
-    private PartitionLogStore() {}
+    private PartitionLogStore()
+    {
+        _syncFlusher = new PartitionSyncFlusher(this);
+        _syncFlusher.Start();
+    }
 
     public byte[] ReadLog(string topicName, int partitionIndex, long fetchOffset, int maxBytes)
     {
@@ -67,19 +77,40 @@ sealed class PartitionLogStore
 
             int fileOffset = (int)state.FileLength;
             using (FileStream stream = new(logPath, FileMode.Append, FileAccess.Write, FileShare.Read))
-            {
                 stream.Write(batchToWrite);
-                stream.Flush(flushToDisk: true);
-            }
 
             state.Batches.Add(new LogBatchIndexEntry(assignedOffset, lastOffset, fileOffset, batchSize));
             state.NextOffset = lastOffset + 1;
             state.FileLength += batchSize;
 
-            PartitionLogCheckpoint.Save(checkpointPath, state);
+            PartitionSyncPolicy.MarkDirty(state, logPath, checkpointPath);
+            TrySync(state);
 
             return assignedOffset;
         }
+    }
+
+    internal void FlushDirtyPartitions()
+    {
+        List<PartitionLogState> snapshot;
+        lock (_statesLock)
+            snapshot = _states.Values.ToList();
+
+        DateTime now = DateTime.UtcNow;
+        foreach (PartitionLogState state in snapshot)
+        {
+            lock (state.Lock)
+            {
+                if (PartitionSyncPolicy.ShouldSync(state, now))
+                    PartitionSyncPolicy.Sync(state);
+            }
+        }
+    }
+
+    static void TrySync(PartitionLogState state)
+    {
+        if (PartitionSyncPolicy.ShouldSync(state, DateTime.UtcNow))
+            PartitionSyncPolicy.Sync(state);
     }
 
     PartitionLogState GetState(string topicName, int partitionIndex)
@@ -129,7 +160,7 @@ sealed class PartitionLogStore
         state.FileLength = log.Length;
         state.Loaded = true;
 
-        PartitionLogCheckpoint.Save(checkpointPath, state);
+        PartitionLogCheckpoint.Save(checkpointPath, state, flushToDisk: true);
     }
 
     static void ApplyCheckpoint(PartitionLogState state, PartitionLogCheckpointData checkpoint)
